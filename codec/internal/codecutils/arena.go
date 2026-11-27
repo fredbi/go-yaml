@@ -31,6 +31,7 @@ type Arena struct {
 	uints  slab[uint64]
 	ints   slab[int64]
 	floats slab[float64]
+	seqs   slab[[]any]
 }
 
 const (
@@ -67,11 +68,12 @@ func (a *Arena) Clone(s string) string {
 // word rather than fabricating one.
 var stringProto any = "proto"
 
-// uint64Proto, int64Proto and float64Proto carry the type words BoxInteger and BoxFloat copy.
+// uint64Proto, int64Proto, float64Proto and seqProto carry the type words BoxInteger, BoxFloat and BoxSeq copy.
 var (
 	uint64Proto  any = uint64(0)
 	int64Proto   any = int64(0)
 	float64Proto any = float64(0)
+	seqProto     any = []any(nil)
 )
 
 // eface mirrors the layout of an empty interface value: a pointer to the type of the held value,
@@ -120,6 +122,13 @@ func (a *Arena) BoxInteger(u uint64, negative bool) any {
 // BoxFloat returns f as an any, from a slab slot as Box does for a string.
 func (a *Arena) BoxFloat(f float64) any {
 	return a.floats.box(float64Proto, f)
+}
+
+// BoxSeq returns seq as an any. Boxing a slice calls runtime.convTslice, which
+// allocates its 24-byte header; this takes a slab slot instead, as Box does for a
+// string. The slice's elements are not copied.
+func (a *Arena) BoxSeq(seq []any) any {
+	return a.seqs.box(seqProto, seq)
 }
 
 // smallInteger is the largest value the runtime boxes without allocating.

@@ -256,7 +256,7 @@ func (b *valueBuilder) Leave(node ast.Node, _ parser.Closing) error {
 		}
 		b.deliver(frame.value(), node, frame.asKey)
 	case frameSequence:
-		b.deliver(frame.seq, node, frame.asKey)
+		b.deliver(b.strs.BoxSeq(frame.seq), node, frame.asKey)
 	case frameProperty:
 		if frame.mergeKey {
 			// The property stood on a "<<", which names no entry. Nothing goes to the mapping, and its anchor

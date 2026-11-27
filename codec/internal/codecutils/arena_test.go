@@ -80,3 +80,16 @@ func TestBoxedValuesStayPutAcrossSlabs(t *testing.T) {
 		}
 	}
 }
+
+// TestBoxSeqHoldsTheSlice checks that a slice boxed from a slab asserts back to the same slice.
+func TestBoxSeqHoldsTheSlice(t *testing.T) {
+	var a Arena
+	seq := []any{"a", uint64(1)}
+	boxed := a.BoxSeq(seq)
+
+	got, ok := boxed.([]any)
+	require.True(t, ok)
+	assert.Equal(t, seq, got)
+	assert.Same(t, &seq[0], &got[0], "the elements are not copied")
+	assert.Equal(t, []any{}, a.BoxSeq([]any{}), "an empty sequence stays non-nil")
+}
