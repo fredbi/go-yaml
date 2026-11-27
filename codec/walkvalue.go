@@ -982,6 +982,24 @@ func (b *valueBuilder) scalarValue(n ast.Node) (any, error) {
 		return b.strs.Value(t.Value.Value), nil
 	case *ast.StringNode:
 		return b.strs.Value(t.Value), nil
+	case *ast.IntegerNode:
+		// GetValue reads the number through token.ParseInteger, which returns it boxed. ParseWholeNumber returns the
+		// magnitude, which the arena boxes in bulk. A number wider than a machine word goes through GetValue.
+		if t.Token != nil {
+			if u, negative, ok := token.ParseWholeNumber(t.Token.Value, t.Token.Type); ok {
+				return b.strs.BoxInteger(u, negative), nil
+			}
+		}
+
+		return t.GetValue(), nil
+	case *ast.FloatNode:
+		if t.Token != nil {
+			if f, ok := token.ParseFloat(t.Token.Value, t.Token.Type); ok {
+				return b.strs.BoxFloat(f), nil
+			}
+		}
+
+		return t.GetValue(), nil
 	case ast.ScalarNode:
 		return t.GetValue(), nil
 	default:

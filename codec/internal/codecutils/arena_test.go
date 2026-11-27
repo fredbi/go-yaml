@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-openapi/testify/v2/assert"
 	"github.com/go-openapi/testify/v2/require"
+
+	"github.com/go-openapi/go-yaml/token"
 )
 
 // TestArenaBoxHoldsWhatItWasGiven checks the hand-built interface behaves like
@@ -41,4 +43,40 @@ func TestArenaBoxHoldsWhatItWasGiven(t *testing.T) {
 		m[v] = i
 	}
 	assert.Len(t, m, len(got), "boxed strings key a map, one entry each")
+}
+
+// TestBoxIntegerTypesAsParseIntegerDoes checks that a number boxed from a slab is the value token.ParseInteger
+// returns for the same text: the Go type and the value, at the edges of the runtime's free boxing and of int64.
+func TestBoxIntegerTypesAsParseIntegerDoes(t *testing.T) {
+	var a Arena
+	for _, text := range []string{
+		"0", "-0", "1", "255", "256", "-255", "-256", "4294967296", "-4294967296",
+		"9223372036854775807", "9223372036854775808", "-9223372036854775808", "18446744073709551615",
+	} {
+		want, ok := token.ParseInteger(text, token.IntegerType)
+		require.Truef(t, ok, "%s", text)
+		u, negative, ok := token.ParseWholeNumber(text, token.IntegerType)
+		require.Truef(t, ok, "%s", text)
+
+		got := a.BoxInteger(u, negative)
+		assert.Equalf(t, want, got, "%s", text)
+		assert.IsTypef(t, want, got, "%s", text)
+	}
+}
+
+// TestBoxedValuesStayPutAcrossSlabs fills more than one slab and reads every value back: a slot never moves.
+func TestBoxedValuesStayPutAcrossSlabs(t *testing.T) {
+	var a Arena
+	boxed := make([]any, 0, 3*arenaSlab)
+	for i := range 3 * arenaSlab {
+		boxed = append(boxed, a.BoxFloat(float64(i)+0.5), a.BoxInteger(uint64(1000+i), i%2 == 0))
+	}
+	for i := range 3 * arenaSlab {
+		assert.InDelta(t, float64(i)+0.5, boxed[2*i], 0)
+		if i%2 == 0 {
+			assert.Equal(t, -int64(1000+i), boxed[2*i+1])
+		} else {
+			assert.Equal(t, uint64(1000+i), boxed[2*i+1])
+		}
+	}
 }

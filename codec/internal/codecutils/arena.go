@@ -4,6 +4,7 @@
 package codecutils
 
 import (
+	"math"
 	"strings"
 	"unsafe"
 
@@ -25,8 +26,11 @@ import (
 // A live string pins its chunk, 8 KB at most, and not the document.
 // A string longer than 2 KB gets an allocation of its own.
 type Arena struct {
-	text []byte
-	strs []string
+	text   []byte
+	strs   slab[string]
+	uints  slab[uint64]
+	ints   slab[int64]
+	floats slab[float64]
 }
 
 const (
@@ -63,6 +67,13 @@ func (a *Arena) Clone(s string) string {
 // word rather than fabricating one.
 var stringProto any = "proto"
 
+// uint64Proto, int64Proto and float64Proto carry the type words BoxInteger and BoxFloat copy.
+var (
+	uint64Proto  any = uint64(0)
+	int64Proto   any = int64(0)
+	float64Proto any = float64(0)
+)
+
 // eface mirrors the layout of an empty interface value: a pointer to the type of the held value,
 // then a pointer to the value.
 type eface struct {
@@ -81,15 +92,57 @@ type eface struct {
 // The slab is kept alive by the interfaces pointing into it, so a slab whose
 // strings are all dropped is collected like anything else.
 func (a *Arena) Box(s string) any {
-	if len(a.strs) == cap(a.strs) {
-		a.strs = make([]string, 0, arenaSlab)
+	return a.strs.box(stringProto, s)
+}
+
+// BoxInteger returns the integer of magnitude u as an any, the way
+// [token.ParseInteger] types it: a uint64 where it is not negative, an int64
+// where it is. Boxing either calls runtime.convT64, which allocates 8 bytes for
+// a value past 255; this takes a slab slot instead, as Box does for a string.
+// A value up to 255 is boxed by the runtime, which allocates nothing for it.
+func (a *Arena) BoxInteger(u uint64, negative bool) any {
+	switch {
+	case !negative || u == 0:
+		if u <= smallInteger {
+			return u
+		}
+
+		return a.uints.box(uint64Proto, u)
+	case u == 1<<63:
+		return a.ints.box(int64Proto, math.MinInt64)
+	case u <= smallInteger:
+		return -int64(u)
+	default:
+		return a.ints.box(int64Proto, -int64(u))
 	}
-	a.strs = append(a.strs, s)
+}
 
-	v := stringProto
-	(*eface)(unsafe.Pointer(&v)).data = unsafe.Pointer(&a.strs[len(a.strs)-1])
+// BoxFloat returns f as an any, from a slab slot as Box does for a string.
+func (a *Arena) BoxFloat(f float64) any {
+	return a.floats.box(float64Proto, f)
+}
 
-	return v
+// smallInteger is the largest value the runtime boxes without allocating.
+const smallInteger = 255
+
+// slab holds values boxed in bulk: one allocation for arenaSlab of them.
+type slab[T any] []T
+
+// box appends v to the slab and returns an interface pointing at it, with the
+// type word copied from proto, an any holding a T.
+//
+// The slab is never appended past its capacity, so a slot never moves, and the
+// interfaces pointing into it keep it alive.
+func (s *slab[T]) box(proto any, v T) any {
+	if len(*s) == cap(*s) {
+		*s = make([]T, 0, arenaSlab)
+	}
+	*s = append(*s, v)
+
+	out := proto
+	(*eface)(unsafe.Pointer(&out)).data = unsafe.Pointer(&(*s)[len(*s)-1])
+
+	return out
 }
 
 // Value returns s as an any, copied out of the document.
