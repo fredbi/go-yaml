@@ -4,7 +4,7 @@
 > Written 2026-09-08 against `go-openapi/core` at `87b4341` and this fork at `1c2f53e`. It records what
 > `core/json/lexers/yaml-lexer` does today, what it would stop doing on our tokens, and the three places the
 > walk does not hand over what a token stream needs. The plan built on it is
-> [`../11-json-tokens.md`](../11-json-tokens.md).
+> [`../11-json-tokens.md`](../archives/11-json-tokens.md).
 
 ## 1. The consumer
 
@@ -166,7 +166,7 @@ Two ways to give Fred the one reading he asked for:
 
 1. **Record the run of emitted JSON tokens per anchor** and replay it. Same shape as the text `ToJSON` keeps
    today, one step better: both sinks replay one representation, and the merge rule can then be written once
-   over token runs. Needs no parser change. This is what [stream 11](../11-json-tokens.md) step 3 builds.
+   over token runs. Needs no parser change. This is what [stream 11](../archives/11-json-tokens.md) step 3 builds.
 2. **Make `Target` safe on a walk** — pin an anchored node's arena cells to the end of the document, the way
    `closeAnchor` already pins its tape chunks. Then `ast.MergeOf` serves the decoder, `ToJSON` and the token
    emitter alike, which is the outcome Fred is after. ⚠️ `keepsNothing` already holds cells while an anchor is

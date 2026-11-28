@@ -3,7 +3,11 @@
 > `Token.FromSource`, `Renderer.Verbatim` and the insertion seam, plus defect 62. Everything below that is
 > marked ✅ is on master; the rest is not started.
 
-> Last revision: 2026-09-09 (the design is settled through five rounds with Fred and nothing is built yet
+> Last revision: 2026-11-24 sweep against master `6046ef22`. The 1757x amplification is gone since `afcd8843`
+> (re-timed: 1.6 MB at depth 1280 renders in 6.1 ms and allocates 1.7x the document). The four smallest cases of the
+> 131 now keep their value, the trailing-blank position defect is fixed (`113f0879`), and the flow `,` reaches a
+> transform (`6046ef22`). Still open: verbatim as the default, a node from a second parse, two API questions.
+> Previous: 2026-09-09 (the design is settled through five rounds with Fred and nothing is built yet
 > beyond the spikes. **The objective changed on 2026-09-08**: the goal is the AST reproducing a document it
 > parsed, and `transform` and `colorize` are clients of that rather than the point.) Previous: 2026-09-08
 > (opened on `feat/ast-transform`; `transform` and `transform/colorize` landed, gate green over 12,588
@@ -321,12 +325,16 @@ goes before you" is one question with two answers. The `O(n)` descent below is t
 9. ✅ **The insertion seam** — front, between and after the last, in block and flow collections
 10. ✅ **The verbatim census as a gate** — `transform.Walk` identity already had it; the `ast` path needed a token-containment check instead, and 10 suite documents fail it
 11. ✅ **The transform hook** — `WithTransform(fn)` on the verbatim renderer, and `colorize` onto it
-12. 🔍 **What survives of `transform`** — the streaming half, which no renderer can offer
-13. 📝 **Verbatim as the default** — whether `File.String()` becomes it, and what that costs every consumer
+12. ✅ **What survives of `transform`** — the streaming half, which no renderer can offer (2026-11-24 sweep: settled by
+    `a0c9aa5e` and `8da0df2f`; the package doc names `Walk` as a one-token rewriter and sends `colorize` to `ast`)
+13. 📝 **Verbatim as the default** — whether `File.String()` becomes it, and what that costs every consumer (still open
+    2026-11-24: `File.String` calls `defaultRenderer.File`, the layout renderer)
 
 ## Actions
 
-1. ⏳ ⚡ **Rewrite the layout renderer so it stops copying every byte once per level.** Built 2026-09-09 and
+1. ✅ ⚡ **Rewrite the layout renderer so it stops copying every byte once per level.** (2026-11-24 sweep: on master as
+   `afcd8843` `perf(ast): stop ast.Renderer copying every byte once per level`; re-timed at depth 1280, 1.6 MB renders
+   in 6.1 ms and allocates 2.8 MB, 1.7x the document. No test guards the bound.) Built 2026-09-09 and
    **byte for byte what it was** -- `ast/testdata/render_golden.tsv` holds 402 suite documents under four
    option sets plus an aggregate over the seeds, 12,600 documents in all, and every line matches.
 
@@ -383,7 +391,8 @@ goes before you" is one question with two answers. The `O(n)` descent below is t
    - ✅ **the separator as a one-byte kind.** The renderer joins with `""`, `"\n"` and `" "` and nothing else,
      so a `sepKind` says which where a string header cost sixteen bytes on every piece.
 
-   📝 **What is left if it needs more**: slab-allocate the pieces, one `[]rendered` per render with `parts` as
+   📝 (still open 2026-11-24, not needed on the numbers above)
+   **What is left if it needs more**: slab-allocate the pieces, one `[]rendered` per render with `parts` as
    an index range, the way `tokenarena` and the node arena already work. Not done, and on these numbers not
    obviously worth the signature change through twenty functions.
 
@@ -448,7 +457,9 @@ goes before you" is one question with two answers. The `O(n)` descent below is t
    `Leave`, which this stream recorded on 2026-09-08 and did not connect.
 
    Two narrow residues, both worth a look and neither an ordering problem:
-   - 🔍 **21 documents hold a `MappingValueNode` whose `Start` is not a `:`.** `"? []: x\n"` gives one holding
+   - 🔍 (still open 2026-11-24: `"? []: x\n"` still gives a `MappingValueNode` whose `Start` is `SequenceStart "["`;
+     the decoder now refuses it with "a sequence cannot be a key in a Go map", and `File.String` still writes
+     `"? []: x\n:\n"`) **21 documents hold a `MappingValueNode` whose `Start` is not a `:`.** `"? []: x\n"` gives one holding
      a `SequenceStart "["`, where the field is documented as the delimiter. That document also decodes to
      `map[string]any{"map[[]:x]": nil}` -- a nested map stringified into a key -- and renders as
      `"? []: x\n:\n"`, so the shape is odd well before any renderer sees it.
@@ -456,21 +467,25 @@ goes before you" is one question with two answers. The `O(n)` descent below is t
      position is wherever the parser put it: an anchored empty node's implicit null points back at the `&`.
      `Token.FromSource` names them, and they write nothing.
 
-4. 📝 **Write the verbatim renderer as a second descent over the same spelling core.** The spelling half --
+4. ✅ (2026-11-24 sweep: trajectory 8, `b797cd31` `feat(ast): add Renderer.Verbatim to write a parsed document back`;
+   it copies source bytes, so it shares no spelling core) **Write the verbatim renderer as a second descent over the same spelling core.** The spelling half --
    `stringNode`, `quotedString`, `blockScalarHeader`, `blockScalarBody`, `escapeSingleQuote` -- is what turns a
    `Value` back into source text, is where the 131 faults live, and is shared. Fixing the `---` quoting rule
    once fixes both.
 
-5. 📝 🏁 **A verbatim census, run as a gate.** `TestRendererRoundTrip` and `TestSuiteRoundTrip` measure
+5. ✅ 🏁 (2026-11-24 sweep: trajectory 10, `fced5478` and `7eec118b`; `TestRenderPreservesValue` in
+   `internal/testintegration/yamlgen` holds the value side) **A verbatim census, run as a gate.** `TestRendererRoundTrip` and `TestSuiteRoundTrip` measure
    stability -- render, parse, render, compare the second to the first -- and both stand at zero while 131
    documents change meaning. Add the reading they are missing: render, and compare to the source. Report
    verbatim, re-spelled, value changed and unreadable, and let the last two ratchet down.
 
-6. 📝 **The transform hook, and `colorize` onto it.** `Render(w, n, WithTransform(fn))` calling `fn` per token
+6. ✅ (2026-11-24 sweep: `68fcbab1` `feat(ast): add WithTransform to hook a verbatim rendering` and `bdc38098`)
+   **The transform hook, and `colorize` onto it.** `Render(w, n, WithTransform(fn))` calling `fn` per token
    before it is written makes the colorizer about thirty lines and deletes its second scan: the renderer walks
    the tree and knows every token, comments and indicators included.
 
-7. 🔍 **Decide what `transform` is for once the hook exists.** The hook subsumes the tree-based half. What it
+7. ✅ (2026-11-24 sweep: `transform` narrowed to the streaming case and says so in `transform/doc.go`, `a0c9aa5e`)
+   **Decide what `transform` is for once the hook exists.** The hook subsumes the tree-based half. What it
    cannot do is stream: a renderer needs a whole tree, where `transform.Walk` holds one token and 211
    allocations for a 240 KB document. Either `transform` narrows to the streaming case and says so, or it
    folds in.
@@ -505,7 +520,8 @@ parse cannot read back, both oracles say `? #` is a legal spelling, and either s
 the parse's reading is what closes 79 with it; stopping the renderer writing there closes 80 alone. The parse
 is being fixed, so the renderer keeps writing it.
 
-📝 **What that leaves for this stream.** A node carries one comment and three placements want the same slot on
+✅ (2026-11-24 sweep: done, see defect 79 below)
+**What that leaves for this stream.** A node carries one comment and three placements want the same slot on
 an explicit entry: on the value it loses a head comment written under the `:`, on the entry it loses the `:`
 line comment under a head comment, on the key it drops the comment from the rendered text. The entry placement
 is the one that makes both spellings of a document address their comments alike, and **it becomes available
@@ -529,12 +545,14 @@ the claim the hook was proposed on. Two gaps the port exposed, both closed in `a
 key and its value are two halves of one entry and nothing about the node tells them apart; and
 `writeNameOf`, since `&name` is one thing to a reader and two nodes to the tree.
 
-⚠️ **One thing draws plainly that was colored before: a flow sequence's `,`.** It hangs on no node --
+✅ (2026-11-24 sweep: fixed by `6046ef22` `fix(ast): pass every flow collection ',' to a transform as a token`)
+**One thing draws plainly that was colored before: a flow sequence's `,`.** It hangs on no node --
 `MappingValueNode` carries a `CollectEntry` and `SequenceNode` carries nothing -- so the renderer writes it
 with the source between two entries and a transform never sees it as a comma. A flow mapping's comma is
 unaffected.
 
-🔍 **`transform/colorize` no longer imports `transform`, so the path lies.** Moving it is churn on a package
+🔍 (still open 2026-11-24: the package still sits at `transform/colorize` and imports only `ast` and `token`)
+**`transform/colorize` no longer imports `transform`, so the path lies.** Moving it is churn on a package
 two other things reference; named here rather than done.
 
 ✅ **Defect 79 closed, and 23 with it** — `Renderer.mappingValue` writes `MappingValueNode.LineComment` after
@@ -545,12 +563,16 @@ removing the bridge silently dropped `$.a` from the comment map because the map 
 
 ## Open items
 
-- 🔥 **The 131 documents that render to a different document.** Four clusters, and the largest is one fault:
+- ✅ (2026-11-24 sweep: the four smallest cases keep their value through `ast.NewRenderer`: `" ---\r\r"` writes
+  `'---'`, `">+\r a"` keeps `"a\n"`, the byte order mark case quotes `'--- xK .'`, and `"&a1 # c\r1\n"` writes
+  `&a1 1 # c`; `"!--\n!!int 2\n"` is now refused at parse. Fixes include `dec0989a` (defect 143). The census over
+  the seeds was not re-run; the corpus lives in conformance-suites now) **The 131 documents that render to a different document.** Four clusters, and the largest is one fault:
   **the renderer does not know that a scalar spelling `---` must not be written at column 1.** 97 cases.
   Then a block scalar's trailing whitespace (16), a dropped byte order mark (10), and eight others of which
   two are sharp -- `"&a1 # c\r1\n"` renders `"&a1 # c 1\n"`, folding the value into the comment so `1` becomes
   `null`. They are the renderer's, not the model's, and they belong to [stream 2](2-correctness.md).
-- 🔥 **Positions become load-bearing, and one is already wrong.** Today a wrong position is harmless because
+- ✅ (2026-11-24 sweep: fixed by `113f0879` `fix(scanner): stop a line's trailing blanks shifting a scalar's position`;
+  `"a: 1   \n"` puts the `1` at offset 3, column 4) **Positions become load-bearing, and one is already wrong.** Today a wrong position is harmless because
   the renderer ignores them. Under this design every position defect becomes a rendering defect, so
   `offsetMissLedger` and `positionLedger` stop being hygiene and become correctness gates.
 
@@ -573,18 +595,23 @@ removing the bridge silently dropped `$.a` from the comment map because the map 
 
   `2b8ed05` fixed the sibling on 2026-09-09 -- a tag's `!` was not counted in the column -- so this is a live
   lane rather than a cold one.
-- ⚠️ **Four things the AST does not record, and three are one thing: line breaks.** A trailing line break at
+- ✅ (2026-11-24 sweep: answered by Action 3; the verbatim renderer copies the gaps from the source, so no field is
+  needed) **Four things the AST does not record, and three are one thing: line breaks.** A trailing line break at
   the end of a stream (`"a: 1"` and `"a: 1\n"` are one AST); `\r` alone against `\n` (one AST); `\r\n` against
   `\n` (told apart only by offset); and where a multi-line plain scalar folded. Plus trailing whitespace on a
   line, which reads as recorded only because of the position defect above. **None of the five loses content**
   -- checked against `codec.ToJSON`, every pair reads as the same document.
-- ⚠️ **The flags byte is the last register.** After it, `Token` is at nine and any further field spills to the
+- ⛔ (2026-11-24 sweep: superseded; no flags byte landed, `Token.FromSource` took a bit of `spans` in `6798e161`)
+  **The flags byte is the last register.** After it, `Token` is at nine and any further field spills to the
   stack on every `NextToken`. Anything new has to go in the byte, or force a repack.
-- 🔍 **`LiteralNode.Source` is the precedent nobody has generalised.** The AST already keeps the source text
+- 🔍 (still open 2026-11-24: `LiteralNode.Source` in `ast/scalar.go` still feeds the layout renderer's
+  `foldedFromSource`) **`LiteralNode.Source` is the precedent nobody has generalised.** The AST already keeps the source text
   of a folded block scalar, because folding rewrites the line structure and there is no way back. That is the
   same argument as the four gaps above, solved once for one node type. Worth asking whether the general answer
   makes it redundant.
-- 🔍 **Five nodes `parser.Walk` never hands over on their own** — an anchor's name, an alias's name, a tagged
+- ⛔ (closed by Fred 2026-11-27: `labelParts` stays as is; `parser.Walk` keeps its handovers) (was still open
+  2026-11-24: `transform/walk.go` still switches on `AnchorNode`, `AliasNode`, `LiteralNode`, `TagNode`
+  and `DirectiveNode` to reach in) **Five nodes `parser.Walk` never hands over on their own** — an anchor's name, an alias's name, a tagged
   scalar, a literal's body, a directive's words. `transform` reaches into the parent for each. It is an API
   change to `parser.Walk`, recorded by `go-yaml-perf` and not acted on, and it is Fred's to route.
 - ⛔ **Nothing may key on an `ast.Node` pointer.** The walk hands its cells out again behind the descent, so
@@ -592,9 +619,11 @@ removing the bridge silently dropped `$.a` from the comment map because the map 
   repeats over 12,597 documents and every one was false.
 - ⛔ **A piece may not outlive its node.** `Piece.Node` is the parse's own and the parse reclaims its cells as
   the walk moves past. Kept here as the rule a tree-holding renderer makes look unnecessary.
-- 🔍 **`hack/yamlcolor` is a bench tool, not a command we ship.** `-roles` prints one line per piece, which is
+- ✅ (2026-11-24 sweep: deleted by `6c984635` `test: replace hack/yamlcolor with a whole-file Example_colorize`)
+  **`hack/yamlcolor` is a bench tool, not a command we ship.** `-roles` prints one line per piece, which is
   how every wart in `transform` was found. Delete or promote it when the shape stops moving.
-- 📝 **`x-order` may not be needed at all** once a transform preserves key order natively.
+- ✅ (2026-11-24 sweep: `5efe0f01` adds `docs/doc-site/examples/documents/x-order.md`, which inserts `x-order` with
+  `transform.Walk`; go-swagger still reads properties into a Go map, so the key stays needed) **`x-order` may not be needed at all** once a transform preserves key order natively.
   [Stream 5](5-adoption.md) flags it; check before porting.
 
 ## Achievements
@@ -719,6 +748,7 @@ at `i` leave *identical trees*: a node the document does not hold, at the same i
 ⛔ **A comment on the replaced node goes with it.** `a: 1 # note` hangs the note on the *value*, so replacing the
 value replaces its owner. That is where the parser put it, not a rendering choice.
 
-⚠️ **Still open: a node taken from a second parse.** Its tokens carry `FromSource` with offsets into the *other*
+⚠️ (still open 2026-11-24: `WithSource` in `ast/verbatim.go` assigns `r.src` and checks nothing) **Still open: a node taken
+from a second parse.** Its tokens carry `FromSource` with offsets into the *other*
 document, so `upTo` is handed an end behind the cursor and writes nothing. `FromSource` records that a scanner minted
 the token, not that this document did, and `WithSource(src)` does not check.

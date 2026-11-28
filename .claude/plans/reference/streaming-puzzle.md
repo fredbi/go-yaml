@@ -2,7 +2,7 @@
 > **Reference, not a plan.** Where the streaming investigation of 2026-08-27 got to, and the measurements
 > behind it. Written as a handover: readable cold, after a break.
 >
-> The live plans are [3-performance.md](../3-performance.md) and [1-library-api.md](../1-library-api.md).
+> The live plans are [3-performance.md](../archives/3-performance.md) and [1-library-api.md](../1-library-api.md).
 
 # The streaming puzzle — where it stands
 
@@ -134,6 +134,6 @@ Settled with Fred on 2026-08-27 — the detail is in [1-library-api.md](../1-lib
 
 ## Where to start next time
 
-Read this, then [3-performance.md](../3-performance.md) from "What a parse actually costs".
+Read this, then [3-performance.md](../archives/3-performance.md) from "What a parse actually costs".
 
 The first question is 1. Everything else waits on it.

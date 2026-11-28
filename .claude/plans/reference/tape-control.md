@@ -1,5 +1,5 @@
 > [!NOTE]
-> Parked 2026-09-02. Nothing here is built. Opened from [6-parser-promotion.md](../6-parser-promotion.md).
+> Parked 2026-09-02. Nothing here is built. Opened from [6-parser-promotion.md](../archives/6-parser-promotion.md).
 
 # Letting a caller control the buffering
 

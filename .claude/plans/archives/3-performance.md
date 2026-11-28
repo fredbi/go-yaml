@@ -1,5 +1,15 @@
+> [!CAUTION]
+> **Archived 2026-11-24 by Fred.** Stream 3 is closed: the scanner and parser rounds landed, the decoder rework landed in stream 17,
+> and the remaining speed items stay parked under the 2026-09-16 PGO ruling. Its small open items moved to
+> [stream 22](../22-open-issues.md), `io.Reader` input to [stream 19](../19-reader-input.md), and the re-measure of every benchmark
+> after the November fixes is stream 22 action 1.7. Do not update this document.
+
 > [!NOTE]
-> Last revision: 2026-09-07, evening (the map round: two Go maps off the hot path, -7.6% on a decode.
+> Last revision: 2026-11-24 sweep. Every open item checked against master at `6046ef22`. The grouper recycling, the
+> fast-path scan, the flow release, the source copy and most scanner polish landed in September. The remaining
+> scanner and parser CPU items are parked with stream 15 trajectory 2. Still open: the decoder's iterators, boxing and
+> size hints, the `UnmarshalYAML([]byte)` question, `-0x1F`, `io.Reader`, two timing tests, one SPDX header.
+> Previous: 2026-09-07, evening (the map round: two Go maps off the hot path, -7.6% on a decode.
 > The yardstick was wrong and read ~30 points against us -- `Unmarshal` into `any` is **22.3% faster**
 > than yaml/v3, not 20% behind it)
 > Previous revision: 2026-09-07 (rebased on the new corpus and the scanner round; the decoder is 2.0% of
@@ -21,7 +31,7 @@ Three things, in this order:
    a **bound the document sets, below its own size**: the largest line, the largest flow element. A caller
    asking for a whole `ast.File` still gets a whole document's worth, and should — the AST records where
    every construct was written, which is the point of it. The bound belongs to the progressively revealed
-   API in [stream 1](1-library-api.md); this stream bounds the **traffic** underneath it.
+   API in [stream 1](../1-library-api.md); this stream bounds the **traffic** underneath it.
 2. **Minimal GC pressure and internal churn** — memory shuffled around during processing and eventually not
    retained is as much of a problem as memory retained.
 3. **CPU-bound optimization, last.** Only once the memory traffic noise is down does profiling point
@@ -40,15 +50,21 @@ Base camp: `.worktrees/perf/parser`, branch `parser`.
 5. ✅ **The scanner and the token** — the API-breaking phase [⚡]
 6. ✅ **Compare against `go.yaml.in/yaml/v3`** — the 2x target was met on allocations
 7. ✅ **The tokenizer redesign** — landed as `Scanner.NextToken`/`Tokens`, not as a new `Tokenizer` type
-8. ⏳ **Recycle the grouper's scaffolding in a bounded window** — ~20.6% of allocated bytes, all of it
+8. ✅ **Recycle the grouper's scaffolding in a bounded window** (2026-11-24 sweep: done 2026-09-05 in `82044999` perf(parser): hand
+   the grouper's cells back once nothing reads them, with `7cc13cd8`; `parser/arena` holds the cells)
+   — ~20.6% of allocated bytes, all of it
    discarded. Spiked in `internal/lab`
 9. ✅ **The tape and progressive mode** — the descent reads the stream, the token store reclaims behind it,
    and a caller walks the tree as it is built. See the plan below
-10. 📝 ⚡ **Fast-path byte scanning** — the scan still advances one character at a time
-11. 🔍 **The rest of the CPU-bound work** — only once the above has settled the profile
+10. ✅ ⚡ **Fast-path byte scanning** (2026-11-24 sweep: landed as `dff76b1f` (an ASCII byte read as itself), `91897e6f` (eight bytes
+    at a time), `0818d22e` and `9271eb88` (a run of letters and digits in one step); AVX2 ruled out 2026-09-07)
+    — the scan still advances one character at a time
+11. ⛔ **The rest of the CPU-bound work** (2026-11-24 sweep: parked with [stream 15](15-second-round.md) trajectory 2, which Fred
+    closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives)
+    — only once the above has settled the profile
 
 > ⚠️ **Keep `Origin` a slice of the source.** Verbatim reconstruction is a prospect again as of 2026-08-27
-> ([stream 5](5-adoption.md)) and reads a document back through `Origin` and `Offset`. `Context.text`
+> ([stream 5](../5-adoption.md)) and reads a document back through `Origin` and `Offset`. `Context.text`
 > already aliases where it can, so the memory work and the capability agree — but any token change that
 > drops `Origin` or synthesizes it forecloses the prospect.
 
@@ -137,11 +153,11 @@ tree that keeps comments, anchors and positions, and v3 does not.
 
 ## The tape and progressive mode
 
-> ⚠️ **Superseded in part by [memory-managers.md](reference/memory-managers.md) (2026-08-30)**, which
+> ⚠️ **Superseded in part by [memory-managers.md](../reference/memory-managers.md) (2026-08-30)**, which
 > splits this into two managers and holds the four questions to settle before any of it is written.
 >
 > The live plan as of 2026-08-29. Background and the measurements behind it:
-> [streaming-puzzle.md](reference/streaming-puzzle.md). The design is Fred's note of 2026-08-29, reviewed
+> [streaming-puzzle.md](../reference/streaming-puzzle.md). The design is Fred's note of 2026-08-29, reviewed
 > against the code; what follows is what survived that review.
 
 ### The chain to break
@@ -223,8 +239,10 @@ not the parse: peak is still the tree, and `ToJSONWalk` sits at 0.95–1.44× a 
 
 Two documents do not recycle, both understood:
 
-- ❌ `flow_wide` — 235 chunks, 0 recycled. The key window holds an open flow collection until it closes.
+- ✅ `flow_wide` — 235 chunks, 0 recycled. The key window holds an open flow collection until it closes.
   A collection written as a *value* cannot be a key and could be released at the `:`; not done.
+  (2026-11-24 sweep: fixed in `e28792c2` perf(parser): release a flow collection that cannot be a mapping key;
+  flow_wide now holds 2 tokens)
 - `anchors_many` (218 chunks) and `anchors_nested` (90) hold in the stash, which is `Save` working as
   designed — an anchored node stays until the document ends.
 
@@ -421,23 +439,31 @@ values and marshalling them.
 
 ### What to do next, in order
 
-1. 📝 ⚡ **Recycle AST nodes under a walk.** The arena is 42-51% of the bytes a walk allocates, the largest
+1. ✅ ⚡ **Recycle AST nodes under a walk.** (2026-11-24 sweep: done in `62be3f21` and `89c84b80`; see "Windowing the AST", action 1)
+   The arena is 42-51% of the bytes a walk allocates, the largest
    layer by far, and a walking caller keeps no node past `Leave`. This is the same move the tape made for
    tokens, applied to `ast.Arena`. Biggest single memory win left.
 2. ⏸ **Parked: getting `token.Token` under the register ABI.** It needs 11 registers and amd64 has 9, so
    every token spills to the stack -- up to three times before the parser sees it. Measured and written up
-   in [reference/token-abi.md](reference/token-abi.md); parked 2026-09-03 behind the escaping decision in
-   [reference/origin-and-escaping.md](reference/origin-and-escaping.md), which settles whether `Origin`
+   in [reference/token-abi.md](../reference/token-abi.md); parked 2026-09-03 behind the escaping decision in
+   [reference/origin-and-escaping.md](../reference/origin-and-escaping.md), which settles whether `Origin`
    can become offsets.
-3. 📝 ⚡ **An ASCII fast path in the scanner.** `Context.progress`, `Context.currentChar` and
+3. ✅ ⚡ **An ASCII fast path in the scanner.** (2026-11-24 sweep: done in `dff76b1f` perf(scanner): read an ASCII byte as itself
+   rather than decoding it; `internal/scanner/cursor.go` tests `< utf8.RuneSelf`)
+   `Context.progress`, `Context.currentChar` and
    `Context.width` call `utf8.DecodeRuneInString` for every character advance
    (`parser/scanner/context.go`), and `DecodeRuneInString` alone is 3.76% of walk CPU flat, with
    `progress` at 6.42% cumulative. YAML is overwhelmingly ASCII; `if c.src[c.idx] < utf8.RuneSelf` skips
    the decode. Cheap, contained, and the scanner is the largest CPU layer.
-3. 📝 ⚡ **Size the grouper's group slices.** 19.8% of bytes over 0.2% of allocations means a small number
+3. ⛔ ⚡ **Size the grouper's group slices.** (2026-11-24 sweep: superseded: the grouper feeds tape tokens through
+   `group.Grouper.Feed`, and `82044999` recycles its cells)
+   19.8% of bytes over 0.2% of allocations means a small number
    of slices grown by doubling. Sizing them the way `parseSequence` was sized (`8549526`) should move
    bytes without touching CPU.
-4. 🔍 **The descent's small-object churn.** 32.9% of allocation count. Worth finding what it allocates per
+4. ⛔ **The descent's small-object churn.** (2026-11-24 sweep: parked with [stream 15](15-second-round.md) trajectory 2, which Fred
+   closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives. Never measured per entry; the context copy
+   no longer allocates, since `tokenRefAt` reuses one `tokenRef` per depth (`6b79570f`))
+   32.9% of allocation count. Worth finding what it allocates per
    entry before deciding whether it is fixable.
 
 The `Token` inlining question (a group token carries an unused 48-byte raw token, 24 -> 72 bytes) and
@@ -495,6 +521,8 @@ size, not per-entry growth.
 
 📝 The flow sequence path still appends without a size. No workload is written in flow style, so a
 flow-heavy one has to join the corpus before there is anything to measure it against.
+(2026-11-24 sweep: still open: `parseFlowSequence` appends to `node.Values` unsized (`parser/flow.go:545`). Flow workloads
+exist now (`BenchmarkFlowToJSON`), and `8b0e1511` stops a walk gathering a flow collection)
 
 ### Where the 8 MB goes, azure_swagger, 2026-08-30
 
@@ -516,12 +544,17 @@ Three things follow.
 mode takes the tree; neither alone gets far, which is why `ToJSONProgressive` — which already releases the
 tree — still peaks where a bare parse does.
 
-📝 ⚡ **The path trie is 9% and optional.** `OmitNodePaths()` already turns it off, measured at 7.6% of peak
+⚠️ ⚡ **The path trie is 9% and optional.** (2026-11-24 sweep: partly done: every in-tree walking caller passes
+`parser.WithOmitNodePaths` (`codec/walkstream.go`, `codec/jsontoken.go`, `transform/walk.go`; `b347f491` added
+`transform.WithNodePaths` to ask for them). `parser.Walk` still records paths by default)
+`OmitNodePaths()` already turns it off, measured at 7.6% of peak
 on `azure_swagger`, 14.8% on `canada_geometry`, 7.3% on `golang_source` (noise on the two smallest). A
 converter, a colorizer and a normalizer never call `GetPath()`; the decoder wants it for error messages.
 A progressive walk should default it off and let a caller ask for it, rather than the reverse.
 
-🔍 **`ParseBytes` keeps a second copy of the input.** `text := string(src)` copies the caller's bytes, and
+✅ **`ParseBytes` keeps a second copy of the input.** (2026-11-24 sweep: done in `09580dfb` perf(parser): stop copying the document;
+the `ParseBytes` godoc warns that src is not copied)
+`text := string(src)` copies the caller's bytes, and
 `Origin` and `Value` slice into that copy, so both live for as long as the tree does. `unsafe.String` over
 `src` would remove it — `token.TextBytes` already aliases in the other direction — but it trades away a
 guarantee the API makes today: that a caller may reuse its buffer once `ParseBytes` returns. Worth costing
@@ -619,12 +652,16 @@ same way and reports the same message; a caller holding `New`'s error sees it ar
 - **Pin/Unpin nest.** `Pin` returns the closure that undoes it, so an inner visitor cannot unpin an outer
   one's request. `Save` returns a handle with `Release`; without one the stash only grows.
 - **Name it a tape, not an arena.** `ast.Arena` already hands out nodes; two arenas in one parse read badly.
-- ⚠️ **Foot comments lag retirement by one entry per open level.** `parseFootComment` writes into an entry
+- ⚠️ **Foot comments lag retirement by one entry per open level.** (2026-11-24 sweep: still holds: `parseFootComment`
+  (`parser/comments.go:101`) writes into a finished entry)
+  `parseFootComment` writes into an entry
   the parse had already finished, so a caller consuming entries as they complete cannot be handed the last
   entry of a block until the next non-comment token settles it. Design it into the visitor contract rather
   than discover it: option (1) of three, chosen because it keeps `Parse == Pin + Walk` exactly true, which
   is what lets the lab gate hold the whole design.
-- 🔍 **`ast.Walk` reveals less than the tree holds** — it never reaches `SequenceEntryNode`, `FootComment`
+- ✅ **`ast.Walk` reveals less than the tree holds** (2026-11-24 sweep: fixed in `3875a6c7` fix(ast): walk every comment slot a node
+  holds in ast.Walk)
+  — it never reaches `SequenceEntryNode`, `FootComment`
   or `ValueHeadComments`. `Parse == Pin + Walk` cannot hold against it as it stands. Settle with the
   `Visit(nil)` question in the `ast` survey.
 
@@ -636,11 +673,13 @@ same way and reports the same message; a caller holding `New`'s error sees it ar
 
 What is left holding tokens behind the head: the level's accumulated children (`p.entries`;
 `seqNode.Values`/`Entries`), which dissolve when progressive mode stops accumulating, and
-`SequenceNode.ValueHeadComments`, parked in [comment-model.md](reference/comment-model.md).
+`SequenceNode.ValueHeadComments`, parked in [comment-model.md](../reference/comment-model.md).
 
 ## Actions
 
-1. 📝 ⚡ **Fast-path byte scanning — the tokenizer's remaining work.** The scan advances a character at a
+1. ✅ ⚡ **Fast-path byte scanning — the tokenizer's remaining work.** (2026-11-24 sweep: see trajectory 10: `dff76b1f`, `91897e6f`,
+   `0818d22e`, `9271eb88`)
+   The scan advances a character at a
    time: `Context.progress`, `currentChar`, `nextChar` and `repeatNum` each call
    `utf8.DecodeRuneInString`, and four sites run `for idx, c := range ctx.src[ctx.idx:]`. Most bytes in a
    YAML document are plain ASCII in a plain scalar, and deciding that by the byte rather than by the rune is
@@ -652,16 +691,23 @@ What is left holding tokens behind the head: the level's accumulated children (`
      the *bytes* it crossed, which is what lets the offset count bytes while indentation decisions stay
      character-based. A fast path that counts bytes for both changes block structure on a document with
      multibyte keys.
-   - 🔍 **Measure before designing.** The last profile predates the token work. The scan being
+   - ✅ **Measure before designing.** (2026-11-24 sweep: measured in the scanner round of 2026-09-07, `TestBytesByTokenType` and
+     `TestSkippableRuns`)
+     The last profile predates the token work. The scan being
      character-at-a-time is visible in the code; that it is now a top cost is an assumption.
 
-2. 🔍 **The quoted-scalar origins still copy.** `Context.text` aliases the source for the buffered path and
+2. ✅ **The quoted-scalar origins still copy.** (2026-11-24 sweep: done in `162c84f7` perf(scanner): make a token's text a window on
+   the source, not a buffer; `scanSingleQuote` and `scanDoubleQuote` copy the value only when `copied` is set, and pass
+   `ctx.origin()`)
+   `Context.text` aliases the source for the buffered path and
    falls back to `string(buf)` only where scanning rewrote the text — escapes, folding, chomping. But
    `scanSingleQuote` and `scanDoubleQuote` call `token.SingleQuote(string(value), string(ctx.obuf), ...)`
    unconditionally, and a quoted scalar's **origin** *is* a slice of the source even when its value is not.
    Measure the share before acting; it may be small.
 
-3. 🔥 **Recycle the grouper's scaffolding within a bounded window** [⚡] — parser work, not tokenizer work,
+3. ✅ **Recycle the grouper's scaffolding within a bounded window** (2026-11-24 sweep: done: the tape replaced `rawTokens`, and
+   `82044999` recycles the grouper's cells behind it; see "Windowing the AST", action 5)
+   [⚡] — parser work, not tokenizer work,
    and the target the spike of 2026-08-27 arrived at after the first two candidates fell over on
    measurement.
 
@@ -693,9 +739,10 @@ What is left holding tokens behind the head: the level's accumulated children (`
    ⚠️ **Recycling across parses is not the goal either** (Fred, 2026-08-27). A `sync.Pool` of slabs lowers
    the garbage rate for a process parsing many documents and does nothing for the peak, which is what
    "memory-bounded" means here. The reclaim unit that matters is **a node the caller has consumed**, not a
-   document and not a parse — see the progressively revealed AST in [stream 1](1-library-api.md).
+   document and not a parse — see the progressively revealed AST in [stream 1](../1-library-api.md).
 
-   ⏳ **First increment done in the lab, 2026-08-27: `groupMapKeyValues` removed.**
+   ⛔ **First increment done in the lab, 2026-08-27: `groupMapKeyValues` removed.** (2026-11-24 sweep: never backported; `9f1c15ad`
+   removed `internal/lab`, and the grouper still builds `group.TokenGroupMapKeyValue`)
 
    A census of what the grouper builds says where to start. On azure_swagger: **20,730 groups, and every
    one is a map key or a map key-value pair** — 12,748 and 7,981, plus one document group. Nothing else, on
@@ -715,7 +762,8 @@ What is left holding tokens behind the head: the level's accumulated children (`
    needed and the gate caught the first: reading the following token through `ctx.nextToken()` broke
    **1,254 cases**, `ctx.currentToken()` breaks none. That is the whole argument for the lab in one line.
 
-   📝 **Next**, if this is backported: `TokenGroupMapKey` is the bigger half — 12,748 groups, 398K, plus
+   ⛔ **Next** (2026-11-24 sweep: not taken up; `group.TokenGroupMapKey` stays (`parser/group/token_group.go`))
+   , if this is backported: `TokenGroupMapKey` is the bigger half — 12,748 groups, 398K, plus
    their wrappers. It encodes the decision "this token is a key", which needs the lookahead
    `TestPassWindows` measured at 1-2 tokens, so the descent has to take that over too.
 
@@ -751,9 +799,11 @@ What is left holding tokens behind the head: the level's accumulated children (`
    is the bound this stream is after. `TestPassWindows` says 64 slots is comfortable against a measured
    reach of 17.
 
-   ⚠️ **It cannot be built while `Parser.tokens` is a whole-document slice.** A ring needs the parser
+   ✅ **It cannot be built while `Parser.tokens` is a whole-document slice.** (2026-11-24 sweep: resolved: `tokenarena.TokenArena`
+   replaced the whole-document slice)
+   A ring needs the parser
    consuming as the grouper produces, which is the progressively revealed AST in
-   [stream 1](1-library-api.md). So the ring is not an alternative to that design — it is that design's
+   [stream 1](../1-library-api.md). So the ring is not an alternative to that design — it is that design's
    allocation strategy.
 
    ### The lab decoder, and the floor it found (2026-08-27)
@@ -793,7 +843,8 @@ What is left holding tokens behind the head: the level's accumulated children (`
    ✅ **So the ring belongs on the tokens, not on the nodes**, and it cannot be built while `parser.New`
    drains `iter.Seq` into `rawTokens`. Every thread of this stream now converges on that one change.
 
-   📝 **The plan of record**, from the same section of the log:
+   ✅ **The plan of record** (2026-11-24 sweep: done as trajectory 9, the tape and progressive mode)
+   , from the same section of the log:
    1. Turn each pass into a transducer over an iterator, with its own bounded buffer, in the order they run.
    2. Hold a token back until its line is settled — what the grammar already guarantees.
    3. Replace the document group with a stream: `parseDocument` reads tokens rather than a group's members.
@@ -802,7 +853,9 @@ What is left holding tokens behind the head: the level's accumulated children (`
    ⚠️ **The trap the first attempt fell into**: the body cannot be an `iter.Seq`. `documents` already reads
    its input through `iter.Pull`, and pulling the body through a second one calls that from another
    coroutine, which panics. A plain `func() (*Token, bool)` is what works.
-   - ⚠️ **The condition to check first**: whether the parser holds a `*Token` or a `*TokenGroup` past the
+   - ✅ **The condition to check first** (2026-11-24 sweep: answered by `holdRun` and `Save` on the tape; see "What the tape
+     reclaims")
+     : whether the parser holds a `*Token` or a `*TokenGroup` past the
      window during its descent. `Parser.tokenRefAt(depth, g *TokenGroup)` is where to look. If it does,
      recycling corrupts the tree and the whole idea is dead.
 
@@ -814,16 +867,23 @@ What is left holding tokens behind the head: the level's accumulated children (`
    > over six runs, so every later delta is the experiment's. A copy was needed rather than a seam: the
    > production `Parser` cannot be fed externally-grouped tokens without growing API for a lab.
 
-4. 🔍 **Stop copying the parser context per node** [⚡]. `withGroup` is 3.9% of bytes and 5.7% of objects;
+4. ✅ **Stop copying the parser context per node** (2026-11-24 sweep: done: `context` passes by value, and `tokenRefAt` reuses one
+   `tokenRef` per depth (`6b79570f`, carried into `08a752f9`))
+   [⚡]. `withGroup` is 3.9% of bytes and 5.7% of objects;
    `withChild` and `withIndex` add to it. A frame stack with save/restore removes the allocation. Mechanical,
    but touches every call site.
    - The context grew 8 bytes in `aab0209`, which is why `canada_geometry` — nearly all sequence indices,
      almost no keys — allocates **1.1% more bytes** after phase 1 while every other workload allocates less.
 
-5. ⚠️ **The eager path string** [⚡]. `withChild` reports 9.7%, but that is two allocations and only 6.9% of
+5. ✅ **The eager path string** (2026-11-24 sweep: done in `13e6d824` perf(ast): store a node's path as a trie step rather than a
+   string; `withChild` takes an `ast.PathNode` from a slab)
+   [⚡]. `withChild` reports 9.7%, but that is two allocations and only 6.9% of
    it is the string. Half of this entry landed; the string itself is still built eagerly.
 
-6. 🔍 **Number sniffing from leading bytes** — part of action 1, and the smallest part of it.
+6. ⛔ **Number sniffing from leading bytes** (2026-11-24 sweep: parked with [stream 15](15-second-round.md) trajectory 2, which Fred
+   closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives. `token.mayBeNumber` gates the number
+   check, and `96528519` skips `time.Parse` for text that cannot be a timestamp)
+   — part of action 1, and the smallest part of it.
    `default-lexer` decides a number's shape from its first bytes; the prize here is smaller than the
    `mayBeNumber` guard's was, so it rides along rather than leading.
 
@@ -915,11 +975,15 @@ loop -- which has to be a call either way, and which replaces two runtime map ca
 
 ### Found on the way
 
-- 📝 **`TestDuplicateMapKeyIsFoundPastTheScanLimit`'s comment was stale.** It described a scan-then-index
+- ✅ **`TestDuplicateMapKeyIsFoundPastTheScanLimit`'s comment was stale.** (2026-11-24 sweep: fixed in that round;
+  `parser/duplicate_key_test.go:200`)
+  It described a scan-then-index
   design the code had not had for some time, and is true again. The earlier attempt is the one recorded
   under "a per-mapping key set costs more": it failed because it **allocated per mapping**, where reusing
   the stack that already existed costs nothing.
-- 📝 **Every mapping in that test starts at the bottom of the key stack.** `TestWideMappingsAreToldApart`
+- ✅ **Every mapping in that test starts at the bottom of the key stack.** (2026-11-24 sweep: `TestWideMappingsAreToldApart` is at
+  `parser/duplicate_key_test.go:461`)
+  `TestWideMappingsAreToldApart`
   covers what it could not: a spilled index at a non-zero base, and two siblings opening at the same base
   one after the other, where a key the first left behind would read as a repeat in the second.
 
@@ -1332,7 +1396,7 @@ the decoder round rather than the AST that moved them.
 > keeps 8 to 33 of them alive. Everything below follows from that one measurement.
 
 Measurements, the layer attribution and the two settled design questions are in
-[reference/ast-window.md](reference/ast-window.md).
+[reference/ast-window.md](../reference/ast-window.md).
 
 ### What was measured first
 
@@ -1342,15 +1406,20 @@ Measurements, the layer attribution and the two settled design questions are in
   and 1.23x for one anchor written over half the document. No cap needed.
 - ✅ ⚡ **No container keeps its children under a walk, and no node holds a parent.** The invariant a
   recycling arena needs already holds; a tree view is not required to collect the frontier.
-- ⚠️ **The fold-during-parse `ToJSON` does not get the token window.** `OnComplete` runs under
+- ✅ **The fold-during-parse `ToJSON` does not get the token window.** (2026-11-24 sweep: resolved: `f78f45f5` writes ToJSON from the
+  walk, and `e0e2f564` writes it from the JSON tokens)
+  `OnComplete` runs under
   `ParseBytes`, which pins the tape: 7.25 MB against the walk's 0.09.
 
 ### Trajectory
 
-0. 📝 ⚡ **A flow collection is one group -- unparked 2026-09-06, tied to `FromJSON`.** A document written
+0. ✅ ⚡ **A flow collection is one group -- unparked 2026-09-06, tied to `FromJSON`.** (2026-11-24 sweep: `e28792c2` releases a flow
+   collection that cannot be a key, `94114a51` bounds a non-scalar key to 1024 characters, and `63e11676` feat(codec): convert JSON
+   to YAML on the walk in FromJSON)
+   A document written
    entirely in flow -- which is what a JSON document is, read as YAML -- releases nothing, and amplifies
    59.85x against a block document's 1.49x. Deeply entrenched in the grouping design; written up in
-   [reference/ast-window.md](reference/ast-window.md).
+   [reference/ast-window.md](../reference/ast-window.md).
 
    **Fred, 2026-09-06:** `FromJSON` is the feature that attracts the change, and the change is load-bearing
    for it -- a JSON document read through this parser is exactly the shape that defeats the window, so
@@ -1379,7 +1448,9 @@ Measurements, the layer attribution and the two settled design questions are in
    a type, so a block covers a contiguous range and a chunk-drop policy carries over from
    `tokenarena`.
    Expected: `ToJSONWalk` from 14.8 to about 7.3 MB/op on citm_catalog.
-   - 🔍 **Verify the ordering before building on it.** Allocation is post-order -- `newMappingNode`
+   - ✅ **Verify the ordering before building on it.** (2026-11-24 sweep: answered: containers allocate pre-order, see the paragraph
+     above)
+     Allocation is post-order -- `newMappingNode`
      runs after its entries, `fillSequence` after the sequence's children -- so a subtree ends at its
      root rather than starting there. Probe it over the fuzz corpus rather than assume it: the
      origin-tiling design died on exactly this kind of assumption, holding for every document looked
@@ -1451,11 +1522,11 @@ Measurements, the layer attribution and the two settled design questions are in
    prize is the collector: 112k nodes hold roughly 400k traced pointer slots, and blocks go `noscan`
    only when `Token`, the child interfaces, the comments **and** `StringNode.Value` have all become
    indices or offsets -- the last of which waits on the escaping decision in
-   [reference/origin-and-escaping.md](reference/origin-and-escaping.md).
+   [reference/origin-and-escaping.md](../reference/origin-and-escaping.md).
    Two constraints it would impose, worth keeping written down: comments must stay off the tree view,
    since `parseFootComment` writes out of sequence; and the parser must not substitute aliases, since
    no contiguous range can put one subtree in two places.
-   Two API items wait on this one, both parked in [stream 1](1-library-api.md)'s open items on
+   Two API items wait on this one, both parked in [stream 1](../1-library-api.md)'s open items on
    2026-09-05: a `TagNode.Reserved()` and a text accessor for a tagged scalar, which today live as
    `taggedText` unexported in `codec/tojson.go`. Decide them when the redesign opens the types rather
    than exporting methods it would move.
@@ -1482,7 +1553,7 @@ Base camp: `.worktrees/perf/decoder`, branch `decoder`.
 | `d6ab23e` | `codec/arena.go` -- decoded strings are copied out of the document, and boxed in bulk |
 | `fb9026d` | `BenchmarkTyped` -- the struct path had no benchmark at all |
 | `b849a8b` | `structFieldMap` is read once per type, not once per value |
-| `6c10f40` | two merge-key defects the struct path had and the `any` path did not ([stream 2](2-correctness.md), action 6) |
+| `6c10f40` | two merge-key defects the struct path had and the `any` path did not ([stream 2](../2-correctness.md), action 6) |
 | `7dc4075` | `decodeStruct` walks the document and looks the field up, not the reverse |
 
 ### Unmarshal into an `any`, measured 2026-09-06
@@ -1579,7 +1650,7 @@ Estimate: ~5 MB and ~70000 allocations, against v3's 15.86 MB and 335022.
    first, then each `"<<"` from the earliest -- so nothing is collected to get a merge right, and
    `writtenFields` records what is already set in a `uint64` for a struct of 64 fields or fewer.
    `StructField.Index` replaced `FieldByName`, which compared names down the type for every field of
-   every value. It closed defect 10 of [stream 2](2-correctness.md) on the way: a key no field can be
+   every value. It closed defect 10 of [stream 2](../2-correctness.md) on the way: a key no field can be
    named after is now a key no field claims, where the whole struct used to come back at its zero.
 
 2. ⚡ **The walk for structs** -- spiked and landed as `9030c93`: 3.11 MB against the tree path's
@@ -1591,7 +1662,9 @@ Estimate: ~5 MB and ~70000 allocations, against v3's 15.86 MB and 335022.
    `valueBuilder`, the same one `Unmarshal` into an `any` uses, so the two agree by construction. An
    embedded field is a path in `readFields.flat`, built once per type beside the field map.
 
-   ⏸ **Parked 2026-09-07, and tomorrow is a correctness-first round -- Fred.** The decoder has
+   ⏸ **Parked 2026-09-07, and tomorrow is a correctness-first round -- Fred.** (2026-11-24 sweep: the walk has widened since, in
+   `441fc76b`, `e367fe74`, `1f1ce40e`, `62b69232`, `ec1c66ab` and `3fbdc4ed`; 40 lines of `codec` still name `errNeedsTheTree`)
+   The decoder has
    converged as a performance problem: on its own benchmark it is **2.0% of CPU**, against 44.4% for
    the parser and the tape, 24.5% for the scanner, 17.0% for the runtime and 2.6% for `reflect`. Of
    what it still allocates, **86% is `reflect` building the destination** -- `unsafe_New` 52.6%,
@@ -1612,33 +1685,44 @@ Estimate: ~5 MB and ~70000 allocations, against v3's 15.86 MB and 335022.
    - ~11 should raise a type mismatch with a position instead of handing the tree a document that
      does not fit, so that a wrong document does not cost two parses to report;
    - the rest need anchors, aliases, merge keys and tags written into the walk. Aliases now have to
-     rebuild from the anchored subtree rather than copy a Go value ([stream 2](2-correctness.md),
+     rebuild from the anchored subtree rather than copy a Go value ([stream 2](../2-correctness.md),
      action 7), so the parser accessor is on the critical path rather than an optimization.
 
-   ⚠️ **An alias must not hand out the decoded Go value.** Fred, 2026-09-06: a struct of pointers
+   ✅ **An alias must not hand out the decoded Go value.** (2026-11-24 sweep: ruled and closed: aliases decode independently by
+   default, `codec.ShareAliases` restores sharing, and the alias budget stops amplification; defects 165 and 190 in
+   [archives/correctness-closed.md](correctness-closed.md))
+   Fred, 2026-09-06: a struct of pointers
    copied that way shares mutable state between the alias and what it names, and a caller mutating one
    would not expect the other to change. Measuring found the library already does this into an `any`
    and not into a Go type, and that materializing each alias -- the right answer -- is unguarded
-   against amplification. Both are defects 19 and 20 of [stream 2](2-correctness.md), and **the ruling
+   against amplification. Both are defects 19 and 20 of [stream 2](../2-correctness.md), and **the ruling
    there gates this action**: the cheap implementation picks sharing by accident and would spread it
    to the one path that is currently clean.
 
-3. 📝 ⚡ **The two collection iterators.** `ast.MappingNode.MapRange` and `SequenceNode.ArrayRange`
+3. 📝 ⚡ **The two collection iterators.** (2026-11-24 sweep: still open: `MapRange` and `ArrayRange` still return pointers
+   (`ast/mapping.go:180`, `ast/sequence.go:235`). Struct decodes mostly walk now, so the 18% share is stale)
+   `ast.MappingNode.MapRange` and `SequenceNode.ArrayRange`
    return `*MapNodeIter` and `*ArrayNodeIter`, so each is one heap allocation per collection: 19662
    per citm_catalog, 18% of what the struct path still allocates. Returning them by value is a
    one-line change in `ast` and a breaking one -- both are exported. Decide it with
-   [stream 1](1-library-api.md).
+   [stream 1](../1-library-api.md).
 
-4. 📝 ⚡ **Box `[]any` and int64 in bulk on the `any` path.** `arena.box` already does it for strings;
+4. 📝 ⚡ **Box `[]any` and int64 in bulk on the `any` path.** (2026-11-24 sweep: still open: `codecutils.Arena.Box` boxes strings
+   only, and `token.ParseInteger` still returns `any`)
+   `arena.box` already does it for strings;
    `Leave`'s 10923 slice boxes and `token.ParseInteger`'s 6881 int boxes are the same machinery and a
    third of what that path still allocates. `ParseInteger` returns `any` and would need a variant
    returning `int64`.
 
-5. 🔍 **Size hints for `map[string]any` and `[]any`.** 19530 growth allocations per document on the
+5. 🔍 **Size hints for `map[string]any` and `[]any`.** (2026-11-24 sweep: still open: nothing sizes the maps or slices
+   `codec/walkvalue.go` builds)
+   19530 growth allocations per document on the
    `any` path, the largest single item left there. The walk does not know an entry count at `Enter`
    and the grouper would have to count ahead, against forget-as-you-go. Priced, not planned.
 
-6. 🔍 **`UnmarshalYAML([]byte)` hands the caller document bytes.** Whether a custom unmarshaler
+6. 🔍 **`UnmarshalYAML([]byte)` hands the caller document bytes.** (2026-11-24 sweep: still open: the `Unmarshaler` godoc
+   (`codec/iface.go:44`) does not say whether `data` aliases the document)
+   Whether a custom unmarshaler
    keeping them should pin the document is the caller's call or ours; undecided.
 
 ### ⏸ Parked: read libyaml, as a retrospective -- Fred, 2026-09-06
@@ -1673,19 +1757,29 @@ Worth reading for, when the round is over and not before:
 The decode profile was retaken at package granularity with `-nodefraction=0`, so these are shares of the
 whole and not of an accounted fraction.
 
-- 🔍 **`citm_catalog` is where the remaining cost concentrates.** It is the densest document in the
+- ⛔ **`citm_catalog` is where the remaining cost concentrates.** (2026-11-24 sweep: parked with [stream 15](15-second-round.md)
+  trajectory 2, which Fred closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives)
+  It is the densest document in the
   corpus at **6.0 bytes per token** against 11.0 to 16.2 for the rest, and our cost tracks token count
   rather than byte count. It is now -5.0% against v3 where the others are -12% to -55%, so nothing is
   broken -- it is the shape that pays our per-token overhead most.
-- 🔍 **`parseMap`'s five defers are stack-allocated, not open-coded**, and `runtime.(*_panic).nextDefer`
+- ⛔ **`parseMap`'s five defers are stack-allocated, not open-coded** (2026-11-24 sweep: parked with [stream 15](15-second-round.md)
+  trajectory 2, which Fred closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives. `-d=defer` still
+  reports six stack-allocated defers in `parseMap`, and `parseSequence` has lost its open-coding too)
+  , and `runtime.(*_panic).nextDefer`
   is 1.2% of a decode. `parseSequence` next door, with four, **is** open-coded, so it is not the count.
   Worth finding the disqualifier before touching it: `parseMap` has many `return nil, err` paths and
   unrolling the defers by hand for 1.2% would be a poor trade.
   Read it with `go build -gcflags='github.com/go-openapi/go-yaml/parser=-d=defer' ./parser/`.
-- 🔍 **`token.ScalarType`'s keyword map is 0.5%**, a `map[string]Type` behind the `isReservedLength`
+- ⛔ **`token.ScalarType`'s keyword map is 0.5%** (2026-11-24 sweep: parked with [stream 15](15-second-round.md) trajectory 2, which
+  Fred closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives. `reservedKeywordTypes` is still a map
+  (`token/schema.go:67`))
+  , a `map[string]Type` behind the `isReservedLength`
   guard that already keeps it off most scalars. A switch on the length and the first byte would close
   it. The smallest named item left, and named only because the two above it were the same shape.
-- 📝 **The per-byte cursor is still ~21% of the scan and unchanged.** Nothing in this round touched it,
+- ✅ **The per-byte cursor is still ~21% of the scan and unchanged.** (2026-11-24 sweep: addressed the same day by `9271eb88`
+  perf(scanner): step over a run of letters and digits in one go; see "The scanner round")
+  Nothing in this round touched it,
   and it remains the only item big enough to change the order of magnitude. See "Measured and left on
   the table, scanner" below.
 
@@ -1695,21 +1789,31 @@ whole and not of an accounted fraction.
 Opened when the scanner pass was called good enough and the work moved to the parser. None of it is
 blocking; it is what a scanner nobody is racing deserves before it settles.
 
-1. 📝 **Tests layout.** Reorganize the files, push the tables into subtests, and settle on
+1. ✅ **Tests layout.** (2026-11-24 sweep: `internal/scanner` has no `zz_` file left (`94688707`, `12a11df0`), and 30 of its test
+   files import `go-openapi/testify/v2`)
+   Reorganize the files, push the tables into subtests, and settle on
    `testify/v2` throughout. `internal/scanner` has grown `zz_`-prefixed files by accretion --
    `zz_probe_test.go`, `zz_printable_test.go`, `zz_schema_test.go`, `zz_workload_bench_test.go`,
    `zz_origin_test.go` -- and the naming says when they were written rather than what they hold.
-2. 📝 **Another scrubbing pass for dead code and dead state.** Three fell out of the last one --
+2. 📝 **Another scrubbing pass for dead code and dead state.** (2026-11-24 sweep: still open as a standing pass: `a89b82fe`,
+   `b9697722` and `77adf9bf` each found more)
+   Three fell out of the last one --
    `Context.abandon`, `Context.text`, `takeTokens` -- each unused since a surface cut, each found by
    the linter rather than by reading. Assume more.
-3. 🔍 **Compare the push and pull iterators again.** An earlier measurement put `Tokens()` **18%
+3. ✅ **Compare the push and pull iterators again.** (2026-11-24 sweep: done in `1af5e99a` doc(scanner): price Tokens against
+   NextToken, and say what the 18% was)
+   An earlier measurement put `Tokens()` **18%
    ahead** of `NextToken()`, and the two bodies are so nearly the same that the number deserves
    another look before anything is built on it. `TestPushAndPullAgree` and the two benchmarks are
    already in place. `scanner.go:148` carries the note.
-4. 📝 **Comments: scrub, restyle, format.** Written across many passes and many moods.
-5. 📝 **DESIGN.md, with more than it has.** The scanner earned a document while the reasons were
+4. ✅ **Comments: scrub, restyle, format.** (2026-11-24 sweep: done in `bf98890a` and `f943bf6e`)
+   Written across many passes and many moods.
+5. ✅ **DESIGN.md, with more than it has.** (2026-11-24 sweep: `c40c44f1` added `internal/scanner/DESIGN.md`)
+   The scanner earned a document while the reasons were
    fresh: the origin window, the extent the scanner assembles, the schema field, the probe ledger.
-6. ⏳ **The last architectural move: `io.Reader`.** In liaison with the parser, and a whole lot of
+6. ⏳ **The last architectural move: `io.Reader`.** (2026-11-24 sweep: still open, not started: nothing in `internal/scanner` or
+   `parser` reads an `io.Reader`; Fred 2026-09-05: a reader is far off)
+   In liaison with the parser, and a whole lot of
    work -- so the parser goes first. What the scanner owes it:
    - `firstUnprintable` shaped by chunk rather than by document: `(bad, incomplete int)`, where
      `incomplete` is the trailing bytes of a sequence straddling a refill. Parked deliberately until
@@ -1719,52 +1823,82 @@ blocking; it is what a scanner nobody is racing deserves before it settles.
 
 ### Measured and left on the table, scanner
 
-- 🔍 **`token.MeasureOrigin` is ~5.5% of the scan, and all of it is now the structural tokens.**
+- ⛔ **`token.MeasureOrigin` is ~5.5% of the scan, and all of it is now the structural tokens.** (2026-11-24 sweep: parked with
+  [stream 15](15-second-round.md) trajectory 2, which Fred closed 2026-09-16: do not reopen scanner or parser speed below the 8-11%
+  `-pgo` gives. `token.Make` and the structural constructors in `token/constructors.go` still call it, now through `Assemble`
+  (`139d24aa`))
   `Context.bufferedToken` stopped calling it (`75a3292`); **27 `token.Make*` call sites** in
   `anchor.go`, `flow.go`, `comment.go`, `tag.go`, `document.go`, `map.go` and `multiline.go` did
   not. Those are `-`, `[`, `,`, `#`, `&`, `!`, `---`, `...`, `%` and `<<` -- the scanner knows their
   extents trivially, most being one character at the cursor. **The largest named item left.**
-- 🔍 **The per-byte cursor is ~21%**: `Context.progress` 6.1%, `currentChar` 4.6%, `addOriginBuf`
+- ✅ **The per-byte cursor is ~21%** (2026-11-24 sweep: addressed by `9271eb88`; see "The scanner round")
+  : `Context.progress` 6.1%, `currentChar` 4.6%, `addOriginBuf`
   4.5%, `addBuf` 4.1%, `next` 2.0%. The floor of the current design, and the only item left big
   enough to change the order of magnitude.
-- 🔍 **`token.Lookback.read` is 3.9%.** Never examined.
-- 🔍 **`firstUnprintable` gives up 2.3% on ASCII** to win 27% on CJK (`0818d22`). Two different loop
+- ⛔ **`token.Lookback.read` is 3.9%.** (2026-11-24 sweep: parked with [stream 15](15-second-round.md) trajectory 2, which Fred
+  closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives; `Lookback.read` is unchanged)
+  Never examined.
+- ⛔ **`firstUnprintable` gives up 2.3% on ASCII** (2026-11-24 sweep: parked with [stream 15](15-second-round.md) trajectory 2, which
+  Fred closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives)
+  to win 27% on CJK (`0818d22`). Two different loop
   shapes gave *exactly* +2.3%, so it is not the branch's size, and it is unexplained. 1.6 us over
   176 KiB, on a pass running three orders of magnitude faster than the scan around it.
-- 🔍 **`swar`'s quoted-scalar stop masks are written and unused.** `DoubleQuoteStopMask` and
+- ⛔ **`swar`'s quoted-scalar stop masks are written and unused.** (2026-11-24 sweep: parked with [stream 15](15-second-round.md)
+  trajectory 2, which Fred closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives; only
+  `swar_test.go` calls the two masks)
+  `DoubleQuoteStopMask` and
   `SingleQuoteStopMask` exist; three attempts to wire them into `scanDoubleQuote` and
   `scanSingleQuote` were reverted.
-- 🔍 **`buf.notSpaceCharPos` outside a block scalar** could be worked out at the read rather than
+- ⛔ **`buf.notSpaceCharPos` outside a block scalar** (2026-11-24 sweep: parked with [stream 15](15-second-round.md) trajectory 2,
+  which Fred closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo` gives; `notSpaceCharPos` is still
+  stored (`internal/scanner/cursor.go:30`))
+  could be worked out at the read rather than
   stored -- ledger entry `buf.notSpaceCharPos==trimmed/block: 4`, worth about 1%. Inside a block
   scalar it cannot: the two sites that rewrite the buffer set it outright.
-- 🔍 **`token.Make`'s `~string | ~[]byte` generic buys nothing in-tree.** Nothing instantiates the
+- ⛔ **`token.Make`'s `~string | ~[]byte` generic buys nothing in-tree.** (2026-11-24 sweep: parked with [stream
+  15](15-second-round.md) trajectory 2, which Fred closed 2026-09-16: do not reopen scanner or parser speed below the 8-11% `-pgo`
+  gives; `Make[T Text]` is still generic (`token/token.go:23`))
+  Nothing instantiates the
   `[]byte` arm but a test. It costs no measurable time -- one `LEAQ` of a static dictionary and one
   argument register -- but it is what stops `MeasureOrigin` reading eight bytes at a time, since a
   type parameter yields no `[]byte` view.
 
 ### Needs a ruling
 
-- 🔥 **`-0x1F` resolves to a string.** Fred, 2026-09-06: settle tomorrow with the other quirks. The 1.2 core schema's table is `0x [0-9a-fA-F]+` with no sign
+- 🔥 **`-0x1F` resolves to a string.** (2026-11-24 sweep: still open, no ruling recorded; `token/schema_test.go:99` pins a string
+  under 1.2 and a hex integer under 1.1)
+  Fred, 2026-09-06: settle tomorrow with the other quirks. The 1.2 core schema's table is `0x [0-9a-fA-F]+` with no sign
   in front of the prefix, so a strict reading makes a signed hex literal a string (`881e76f`,
   written into `token/zz_schema_test.go`). Flagged when it landed and never ruled on. One line
   either way.
-- ⏳ **`WithYAML11` and the `%YAML` directive have to reach `Scanner.SetSchema`.** `token.Schema11`
+- ✅ **`WithYAML11` and the `%YAML` directive have to reach `Scanner.SetSchema`.** (2026-11-24 sweep: done in `5b8972be`
+  feat(parser): read a document as YAML 1.1 where it says so, or is asked to; `parser/document.go` and `parser/directives.go` call
+  `SetSchema`)
+  `token.Schema11`
   reads YAML 1.1's numbers and booleans and is tested (`17befe1`), and nothing can reach it: the
   parser owns the directive and the option. Parser-side work.
 
 ### Hygiene, scanner and around it
 
-- 📝 **SPDX headers: 90 files of 304 without one** -- 21 in `internal/scanner`, 13 in `parser`, 13 in
+- 📝 **SPDX headers: 90 files of 304 without one** (2026-11-24 sweep: nearly done: 2 of 538 tracked `.go` files lack one,
+  `parser/group/tape.go`, and `codec/internal/codecutils/stdlib_quote.go`, which carries Go's notice)
+  -- 21 in `internal/scanner`, 13 in `parser`, 13 in
   `internal/refparser`, 8 in `codec`, 6 at the root.
-- 📝 **The timing tests are gated behind `YAML_TIMINGS=1`** in four files:
+- 📝 **The timing tests are gated behind `YAML_TIMINGS=1`** (2026-11-24 sweep: still open for two:
+  `internal/analysis/scaling_test.go` and `internal/testintegration/yamlgen/cost_test.go`. The grammar test moved to
+  conformance-suites, and `50a2da5d` replaced the parser one with a count)
+  in four files:
   `internal/testintegration/grammar/scaling_test.go`, `internal/testintegration/yamlgen/cost_test.go`,
   `parser/zz_deepnesting_test.go`, `internal/analysis/scaling_test.go`. They were turned off because
   wall-clock noise was costing more than it caught. The replacement Fred asked for exists now --
   `internal/probe` and the state ledger in `internal/scanner/zz_probe_test.go` -- so turning any of
   the four into a probe-based check on the counts is open work.
-- ⚠️ **`TestEveryMutationBreaksSomething`** (`internal/testintegration/yamlgen/laxity_test.go`) is
+- ⛔ **`TestEveryMutationBreaksSomething`** (2026-11-24 sweep: moved to conformance-suites, `yaml/yamlgen/laxity_test.go`)
+  (`internal/testintegration/yamlgen/laxity_test.go`) is
   flaky about one run in three, on `a-document-marker-inside`. Pre-existing, rapid-seed.
-- 📝 **Two inherited "TODO: comment not understandable"** at `internal/scanner/invalid.go:17` and
+- ✅ **Two inherited "TODO: comment not understandable"** (2026-11-24 sweep: both removed in `bf98890a` doc(scanner): restyle the
+  comments to the house voice)
+  at `internal/scanner/invalid.go:17` and
   `internal/scanner/map.go:96`.
 
 - ⛔ **Hand out tokens and positions from a slab** — superseded by the tokenizer redesign. A slab of
@@ -1780,30 +1914,36 @@ blocking; it is what a scanner nobody is racing deserves before it settles.
   renderer, the formatter and a public printer API, and **0.6% of origins are not slices at all**. Deferred
   to the tokenizer, where a short-lived token is handed out beside its source anyway.
   - ⛔ **Repriced 2026-08-27: do not drop it.** Verbatim reconstruction is back in scope as a prospect
-    ([stream 5](5-adoption.md)), and it reads a document back through `Origin` and `Offset`. The 16 bytes
+    ([stream 5](../5-adoption.md)), and it reads a document back through `Origin` and `Offset`. The 16 bytes
     would buy a lost capability rather than nothing. Reopen only if that prospect is dropped again.
-- 🔍 **Bit-packing `BlankLineAbove` into `Type` saves nothing** — `Type`, the flag and `CommentBreaksAbove`
+- ✅ **Bit-packing `BlankLineAbove` into `Type` saves nothing** (2026-11-24 sweep: a settled finding, no work)
+  — `Type`, the flag and `CommentBreaksAbove`
   already fit one word. What saved 8 bytes was **ordering the fields widest first**.
-- 📝 **The error context window belongs to the failure, not to the printer** (Fred's design). Fully buffered
+- 📝 **The error context window belongs to the failure, not to the printer** (2026-11-24 sweep: still open, waits on a reader;
+  `errors.Source.FirstLine` is in place (`errors/errors.go:145`))
+  (Fred's design). Fully buffered
   it is a substring and costs nothing; fed from a reader it copies a little of the sliding buffer.
   `errors.Source{Text, FirstLine}` already carries it — which is why `FirstLine` exists before there is a
   reader to need it.
-- ⚠️ **`.worktrees/fix/parser-conformance-gaps` shows `0000000` and looks stale.** Check before tidying
+- ✅ **`.worktrees/fix/parser-conformance-gaps` shows `0000000` and looks stale.** (2026-11-24 sweep: gone; `.worktrees/fix` holds
+  only `extended-corpus`)
+  Check before tidying
   worktrees.
 - ⛔ **`createDocumentTokens` as a streaming stage — cannot be measured, and would win nothing here.** It
   buffers one document, and **all five workloads are single documents with zero document markers**, so the
   change reads zero on the whole corpus. It also cannot bound memory on a single-document file, which is
   what an OpenAPI specification is. Reopen only with a multi-document workload and a reason to want one.
 - ✅ **Settled 2026-08-27: the layering that makes the bound possible.** The progressively revealed AST in
-  [stream 1](1-library-api.md) gives each layer its own memory horizon and makes the full `ast.File` build a
+  [stream 1](../1-library-api.md) gives each layer its own memory horizon and makes the full `ast.File` build a
   *client*. A caller that wants a whole document still pays for a whole document; a caller that walks and
   forgets pays a bounded window. **This stream's work is the churn inside that window; the API is what
   delivers the bound.**
-- ❌ **Streaming does not bound the footprint of a full parse, and the objective has to say which it means.**
+- ✅ **Streaming does not bound the footprint of a full parse, and the objective has to say which it means.** (2026-11-24 sweep:
+  written into the objective, item 1)
   The tree retains every token and weighs 12–28× the source, so a caller that keeps the whole `*ast.File`
   pays that whatever the pipeline does. Streaming bounds memory only for a caller that **releases as it
   goes** — per document, or a scan that never builds a tree. That is exactly what
-  [stream 5](5-adoption.md)'s `codescan` wants and what [stream 1](1-library-api.md)'s streaming API has to
+  [stream 5](../5-adoption.md)'s `codescan` wants and what [stream 1](../1-library-api.md)'s streaming API has to
   express. **The pipeline work buys churn and GC pressure; the API buys the bound.** Worth writing into the
   objective rather than leaving the two conflated.
 
@@ -1967,7 +2107,7 @@ blocking; it is what a scanner nobody is racing deserves before it settles.
 
 ## Reference
 
-- [`reference/parser-performance-log.md`](reference/parser-performance-log.md) — every measured pass, the
+- [`reference/parser-performance-log.md`](../reference/parser-performance-log.md) — every measured pass, the
   full commit tables, the profiles, the tokenizer redesign, and what was tried and reverted.
 - `ANALYSIS-go-openapi.md` — findings B (GC dominates CPU), C (the AST retains 32x the source) and D (the
   scanner indexes `[]rune`), which this stream attacks.

@@ -1,5 +1,21 @@
 > [!NOTE]
-> Last revision: 2026-09-11 (`Parser.Reset` recycles the arenas; `Scanner.Reset` closes a flow-state leak; merged to master at 442c908)
+> 📦 Archived 2026-11-25 by Fred: "mostly done". The ledger work moved to [stream 24](24-ledgers.md). Every other item
+> still open moved to [stream 22](../22-open-issues.md) section 4, which lists them against master `e9e562bb`.
+>
+> Last revision: 2026-11-25 -- SWAR ruled out (Fred); the four TODOs removed by `e9e562bb`, merged to master;
+> before that, the same day: the redundant-work pass, merged to master 2026-11-25 (`4835b269`). Items 5, 8 and 9's
+> redundant-work half done; one find was quadratic (`27496d07`). The left-over finds are listed under item 8.
+>
+> Previous: 2026-11-25 -- review against master `51eb1fb1`. Every open item re-checked in the code; see "Where it stands"
+> below. Closed by the check: `codec`'s code-shape pass (the `codec/internal` split, 2026-11-21/22) and the unbacked GC claim
+> in `bench_test.go` (gone). Opened: item 13, `parser`'s four sub-packages move under `parser/internal/` (Fred).
+>
+> Previous: 2026-11-24 — sweep. Closed: the `parser` package split and `YAMLVersion.Schema` (both on master), the
+> `string`/`[]byte` question, the `token` unused exports, the `scanPlainFirst` clear question, the red `TestStateLedger`.
+> Still open: the scanner perf TODOs, the `scanned, err :=` flatten, the six ledgers outside `internal/ledgers/`, the
+> four cursor-moving files' cases, `parser/README.md`, the `parser` code shape, `isNotMapKeyType`, and the `Reset()` convention.
+>
+> Previous: 2026-11-23 — the `ast` round opened, item 12; `internal/yamlpath` merged. Before: the `internal/yamlpath` round opened, item 11; `transform` merged. Before: the `transform` round opened, item 10; `expressions` merged. Before: the `expressions` round opened, item 9; the `token` round merged to master (`b3eda223`). Before: the `token` round done, item 8. Before: 2026-09-11 (`Parser.Reset` recycles the arenas; `Scanner.Reset` closes a flow-state leak; merged to master at 442c908)
 
 # Quality rounds — doc, code shape, redundant work, ledger layout
 
@@ -50,6 +66,30 @@ fails. Written out eight times, with eight different messages. One generic `Comp
 `yamlgen.Ledger`, `yamlgen.Lax` and `yamlgen.Strict` are a different animal — exported data describing generated shapes,
 already in one place. They stay where they are.
 
+## Where it stands (2026-11-25, master `51eb1fb1`)
+
+Every item still open, checked in the code. Fred's calls first, then work that needs nobody's call.
+
+| # | item | where it is today | needs |
+|---|---|---|---|
+| 1 | 🔍 `isNotMapKeyType` cannot fire where it is called | the guard at `parser/internal/group/token_group.go:1054`, no test names it | Fred: dead guard or wrong condition |
+| 2 | 🔍 `parser/README.md` for the rationale the doc scrub removed | no such file | Fred: write it or not |
+| 3 | 🔍 Flatten the `scanned, err :=` shape in the scanner's main switch | 11 copies in `internal/scanner/scanner.go` | Fred: flatten or keep |
+| 4 | 🔍 Plain `Reset()` on every recyclable type | off it: `Parser.Reset(opts ...Option)`, `ast.Arena.Reset(n int)`, `tokenarena.Reset()` frees where `Recycle()` keeps, `arena.Run` has only `Recycle(poison)` | Fred: which to change |
+| 5 | ✅ Redundant work in the scanner | ✅ `b1788186`: the quote case split (`scanSingleQuoted`, `scanDoubleQuoted`), the block header takes `c` from the switch; `BenchmarkScannerNextToken` flat. ⛔ The four SWAR TODOs (Fred, 2026-11-25: "we have already fully explored the SWAR potential"), removed by `e9e562bb`, merged to master 2026-11-25 | -- |
+| 6 | 🏁 Ledgers outside `internal/ledgers/` | `keyLedger` in `parser/probe_test.go` (it stays in `parser`); six in `internal/conformance/` (`acceptance`, `json`, `jsontokens`, `roundtrip`, `decode`, `noexpectation`); no `internal/ledgers/go.mod` | owners migrate their own; the go.mod is still 🔍 |
+| 7 | 🏁 Value cases for `blanks.go`, `indent.go`, `tagtext.go`, `cursor.go` | none of the four has a `{kind}_test.go` | decide what a value case pins that `position_test.go` does not |
+| 8 | ⏳ `parser` code shape and redundant work | `8afc5f62`, `1a890ab6` done; `parseMapValue` 137 -> 95 lines. Redundant-work pass: ✅ `27496d07` (quadratic: a 10,000-entry flow mapping 356 ms -> 24 ms, 808 -> 11.5 MiB; `BenchmarkParseWideFlow`), ✅ `3aac25d1` (types read once), ✅ `d69dc429` (lookups behind the line test). Left, small: `parseMapKey`/`explicitKeyValue` both test `MappingKeyType`; `parseScalarTagValue` -> `parseTaggedOtherKind` re-runs four checks already false; `parseTagValue` calls `anchoredScalar` twice and switches on `tag` twice | worth a pass only with the tag code open |
+| 9 | `token` leftovers | `DetectLineBreakCharacter` (`token/quote.go:258`) returns `"\r\n"` for a text with no line break; `SpaceType` has no constructor; `TestTokenFitsTheRegisterABI` tells history; ~~the redundant-work half of Actions token 4~~ ✅ `3c9298ef` (`isLeadingZeroDecimal` dead behind `isNumber`), `4835b269` (`ReservedTagOf` allocated per call, now 0); left: `NeedsQuotedSpelling` and `IsNeedQuoted`'s loop scan a string twice | small fixes |
+| 10 | Small TODOs | `string.go:92,95` (`width` as `int32`); `printable.go:115` (`validateStream` could take the caller's `[]byte`) | none |
+| 13 | ✅ `parser/{arena,group,key,probe}` -> `parser/internal/`: `52a612fa`, merged to master 2026-11-25 | only `parser` imports them; no integration test, `docs/examples` or CI path names them. The `yamlcorpus` vocabulary test walks `../../../parser` recursively and keeps finding `group`'s messages | the move, a pure one |
+
+Done since the 2026-11-24 sweep:
+
+- ✅ `codec` code shape, the open half of Trajectory 7: the `codec/internal/{astutils,codecutils,structfields}` split and
+  its refactors, `c9c994d3` to `921490f2` (2026-11-21/22), then `925326bd` and `96ee5cdf`.
+- ✅ `bench_test.go`'s "GC costs more than the parse does today" is gone from `internal/scanner/bench_test.go`.
+
 ## Trajectory
 
 1. ✅ **Doc scrub — `internal/scanner`**
@@ -60,16 +100,25 @@ already in one place. They stay where they are.
 2. ✅ **Code shape — `internal/scanner`**
    1. ✅ Collapse `if` sequences that are one boolean expression -- four collapsed, two rejected with reasons
    2. ✅ Fold the error tails into one helper -- **five** sites, not three
-   3. 📝 Flatten the eight-times-repeated `scanned, err :=` shape in the main switch -- needs Fred's call, see Actions
-3. ⚡ **Redundant work — `internal/scanner`**
-   1. 🔍 Split `case '\'', '"'` so `scanQuote` stops re-testing the byte the switch matched
-   2. 🔍 Stop re-decoding the character the main loop already has
-   3. 🔍 Settle the `string` vs `[]byte` question with a fact, and write it down once
-   4. 🔍 SWAR candidates: `newLineCount`, `leadingSpace`, the quoted-scalar scans
+   3. 📝 Flatten the eight-times-repeated `scanned, err :=` shape in the main switch -- needs Fred's call, see Actions.
+      Still open 2026-11-24: `internal/scanner/scanner.go` holds 11 copies
+3. ✅ ⚡ **Redundant work — `internal/scanner`** (2026-11-25: 1 and 2 done by `b1788186`, no measurable change; 4 ⛔)
+   1. ✅ Split `case '\'', '"'` so `scanQuote` stops re-testing the byte the switch matched -- still open 2026-11-24: `TODO(perf)`
+      at `string.go:14` and `scanner.go:448`
+   2. ✅ Stop re-decoding the character the main loop already has -- still open 2026-11-24: `scanMultiLineHeaderOption` opens with
+      `ctx.currentChar()`, `multiline.go:319`
+   3. ✅ Settle the `string` vs `[]byte` question with a fact, and write it down once (2026-11-24 sweep: stated once in
+      `internal/scanner/README.md` by the 2026-09-08 scrub, see Achievements; one `TODO` on `validateStream` remains at
+      `printable.go:91`)
+   4. ⛔ SWAR candidates: `newLineCount`, `leadingSpace`, the quoted-scalar scans. Fred, 2026-11-25: the SWAR potential is
+      fully explored, won't do. `newLineCount` and `leadingSpace` take no samples in a scanner profile; the quote scans
+      had three reverted attempts (`internal/scanner/DESIGN.md` §10). TODOs removed by `e9e562bb`
 4. ⏳ **Ledger layout**
    1. ✅ `internal/ledgers/` with one generic ratchet, promotable to its own module
    2. ✅ Move the three scanner ledgers
-   3. 📝 `parser`, `conformance`, root `yaml_test_suite_test.go` follow -- **their owners migrate their own**
+   3. 📝 `parser`, `conformance`, root `yaml_test_suite_test.go` follow -- **their owners migrate their own**.
+      Still open 2026-11-24: `keyLedger` in `parser/probe_test.go`; `acceptanceLedger`, `jsonLedger`, `jsonTokenLedger`,
+      `roundTripLedger` and `decodeLedger` in `internal/conformance/` (moved there by `f47c97cc` and `b4f82c65`)
 5. ✅ **Test layout — `internal/scanner`**
    1. ✅ One shared harness in `internal/scanner/internal/testscanner`, reachable from both test packages
    2. ✅ Split `tokenizeTestCases` by the production file that scans the token: one `{kind}_test.go` per `{kind}.go`
@@ -78,19 +127,135 @@ already in one place. They stay where they are.
 6. ⏳ **Coverage supplement — `internal/scanner`**
    1. ✅ Document markers — `document_test.go`, 23 cases, and it found a defect in `scanDocumentEnd`
    2. ✅ Standalone comments — `comment_test.go`, 20 cases, no defect
-   3. 📝 `blanks.go`, `indent.go`, `tagtext.go`, `cursor.go` — decide what a value case can pin that a property cannot
-7. ⏳ **Repeat the round** on `parser`, then `codec`, then `ast`
-   1. ⏳ Package split — `parser/group`, `parser/arena` and `parser/probe` are out, `ParseFile` is gone
+   3. 📝 `blanks.go`, `indent.go`, `tagtext.go`, `cursor.go` — decide what a value case can pin that a property cannot.
+      Still open 2026-11-24: none of the four has a `{kind}_test.go`
+7. ⏳ **Repeat the round** on `parser`, then `codec`, then `ast` -- 2026-11-24: `ast` done (item 12); `codec` had its doc scrub
+   (`4e7f2c7e`, `2fbcda26`, `8752862d`, `c4790dbb`, 2026-11-22), and its code shape is the `codec/internal` split (2026-11-25 review)
+   1. ✅ (2026-11-24 sweep: on master as `75ca267c chore: refact parser`, then `24a93e13`) Package split — `parser/group`,
+      `parser/arena` and `parser/probe` are out, `ParseFile` is gone
    2. ✅ Cut `parser.go` by concern, as a pure move: twelve files, none over 700 lines -- merged, 24a93e1
    3. ✅ Unit-test `parser/arena`, `parser/group` and `parser/probe`, which the split left with none
    4. ✅ Extract the state types out of `Parser`: `keyLedger`, `descentState`, `anchorTable`, `options` -- 37 to 17
    5. ✅ Nothing leaves the package. `YAMLVersion.Schema` is exported instead, and `transform`'s copy is gone
-   6. ⏳ Doc scrub, code shape and redundant work, as steps 1-3 did for the scanner
+   6. ⏳ Doc scrub, code shape and redundant work, as steps 1-3 did for the scanner -- still open 2026-11-24
       - ✅ Doc scrub on the branch: `doc.go` b28b83d, exported godoc 3d0caa4, internal comments 5cef7a7, tests 3d5070a
-      - 🔍 Whether the deleted rationale goes back into a `parser/README.md` -- Fred's call, see Achievements
-      - 📝 Code shape and redundant work
+      - 🔍 Whether the deleted rationale goes back into a `parser/README.md` -- Fred's call, see Achievements. Still open
+        2026-11-24: no `parser/README.md`
+      - 📝 Code shape and redundant work -- partly done 2026-11-24: `8afc5f62` splits `parseFlowMap` and `parseFlowSequence` per
+        entry, `1a890ab6` splits `parseTagValue` by tag kind; no redundant-work pass on record
+8. ✅ **The round on `token`** (Fred, 2026-11-23: "next package to sweep is token"), on `quality/token`, 9 commits
+   1. ✅ Cut `token.go` into eight files, a pure move (`a8085528`)
+   2. ✅ Doc scrub of every production file (`8286f198`) and a `token/README.md` (`0fa8431c`). Found wrong facts: the
+      spans layout, Token's size (56 bytes, not 72), Clone's "Prev/Next", a dead test name, an orphan comment, a stale
+      Offset figure (99.5% recorded, 97.1% claimed)
+   3. ✅ Fred, 2026-11-23: remove the unused exports (`c4a4afcd`: `ToNumber`, `NumberValue`, `Tokens.InvalidToken`, four
+      setters deleted, `NumberType` and `ReservedTagKeywordMap` unexported) and the uncalled pointer constructors
+      (`6bc7aa3d`, 21 of them; `Tag`, `Comment`, `Invalid`, `New` stay)
+   4. ✅ Code shape: every `MakeX` through `Assemble` (`139d24aa`, 323 -> 163 lines, scanner flat); `CharacterType.String`
+      names `CharacterTypeInvalid` (`0dfbd37c`)
+   5. ✅ Coverage 78.8% -> 92.7% (`b3eda223`)
+   6. ✅ Test layout, a pure move (`b3608125`)
+   7. 📝 (still open 2026-11-24: all three stand; `DetectLineBreakCharacter` is at `token/quote.go:258`) Left: the test files' own comments are not scrubbed (`TestTokenFitsTheRegisterABI` tells history); `DetectLineBreakCharacter`
+      returns "\r\n" for a text with no line break; `SpaceType` has no constructor left
+9. ✅ **The round on `expressions`** (Fred, 2026-11-23), on `quality/expressions`, 7 commits, not merged. 183 production lines over
+   `internal/yamlpath` (1,488 lines), which this round does not sweep. Lint clean, coverage 82.4%.
+   1. ✅ (`7058c856`, Fred: yes) **The public API hid most of `Path`.** `Path` embeds `*yamlpath.Path`, so `go doc` and pkg.go.dev list
+      `PathString`, `Read` and `Filter` and none of the eleven promoted methods: `String`, `ReadNode`, `FilterFile`,
+      `FilterNode`, `MergeFromReader`/`File`/`Node`, `ReplaceWithReader`/`File`/`Node`, `AnnotateSource`. The godoc's
+      `[Path.FilterNode]` links do not resolve. Proposed: forward each method with its own godoc, and hold the engine in
+      an unexported field. Fred's call.
+   2. ✅ (`110a07b0`, Fred: remove) **`IsInvalidQueryError`, `IsInvalidPathError`, `IsInvalidPathStringError`, `IsNotFoundNodeError`** have no
+      caller outside the package's own tests; `errors.Is` on the exported sentinels does the same. Remove? Fred's call.
+   3. ✅ (`7bd82bc3`) Doc scrub: `doc.go` holds two sentences; `PathString`'s godoc ("create Path from string") holds the grammar as
+      a run-on paragraph; `Path`'s godoc defines by inversion ("What this type adds is..."); the error vars "report".
+   4. ✅ (`d455db34` split, `7e7ba945` names, `14c9fdc5` errors; coverage 82.4% -> 98.4%; defect 195 found and fixed, `18cd3cac`) Tests: goccy's underscore names (`TestPath_ReplaceWithNode_BlockValues`), 31 comment lines in 1,202, and most of
+      `path_test.go` tests the engine through the facade. `Read`'s error path and `Filter`'s are uncovered.
+10. ✅ **The round on `transform` and `transform/colorize`** (Fred, 2026-11-23), on `quality/transform`, 4 commits, not merged. 938 production
+    lines; lint clean; coverage 79.3% and 90.9%. No production caller of `transform` outside its own tests.
+    1. ✅ (`d5fbd149`, ExampleWalk) `doc.go` called `colorize` "the worked example" and shows `transform.Walk(..., colorize.New(...))`, which does not
+       compile: `bdc38098` moved `colorize` onto `ast`'s rendering hook (`ast.TransformFunc` over `ast.Written`). Give
+       `transform` an example of its own.
+    2. ✅ (`a0c9aa5e`) `Piece.Text`'s warning gives a wrong example: `"- 1\n  - 2"` is one plain scalar, `1 - 2`. A token does carry
+       trailing blanks before a comment: `2` arrives as `"2  "`.
+    3. ✅ (`a0c9aa5e`) Doc scrub of the four files: speech verbs ("Node.Type() says", "nothing on the node tells them apart"),
+       metaphor ("the caller's side of the same bargain"), pseudo-clefts ("Role is what a piece stands for", "Writing some
+       of them differently is the transform"), history in `walk.go` ("as this did until...", "the restart never fired").
+    4. ✅ (`8a763051`) `colorize.New` looped over five parts with an empty first one, under a comment saying "three writes".
+    5. ✅ (`ce490d99`, coverage 79.3% -> 91.7%) Tests: `WithYAMLVersion` (0%), `Piece.Trimmed`, `Piece.Filler`, `Role.String` (0% in package).
+11. ✅ **The round on `internal/yamlpath`** (Fred, 2026-11-23), on `quality/yamlpath`, 4 commits, not merged. 1,259 production lines, the engine
+    behind `expressions`. Lint clean. Coverage 64.3% from its own tests, 76.8% from the `expressions` tests.
+    1. ✅ (`d0074385`) Cut `path.go` (859 lines) by concern, a pure move: the parse, `Path` and its methods, `PathBuilder`, the steps.
+    2. ✅ (`21c9f026`) No package doc. goccy's godoc throughout ("FilterFile filter from ast.File by YAMLPath", "Build build
+       YAMLPath"); `AnnotateSource` cites "section 5.1 in README.md", which our README does not have; the step types
+       (`rootNode`, `selectorNode`, `indexNode`, `indexAllNode`, `recursiveNode`) carry no comment; the errors "report".
+    3. ✅ (`c29460be` shares the step errors; `1e49cbeb`, own coverage 64.3% -> 80.5%) Tests: the `replace` methods and their error paths, which neither test package reaches.
+12. ✅ **The round on `ast`** (Fred, 2026-11-23), merged to master at `2552dad7`, not pushed. About 9,900 production lines, 6,400 of tests; lint
+    clean; coverage 85.5%. Voice: 47 pseudo-clefts, 94 speech verbs, 20 history lines; goccy one-liners ("Null create
+    node for null value").
+    1. ✅ (`22733d14`) Cut `ast.go` (2,556 lines) by concern, a pure move: node interfaces and BaseNode, constructors, scalars,
+       mappings, sequences, properties, documents, comments, Walk/Filter/Parent. `render.go` (1,947) and `verbatim.go`
+       (2,292) hold one concern each and stay whole for now.
+    2. ⛔ Unused API, left as is (Fred, 2026-11-23): `SequenceMergeValue`/`SequenceMergeValueNode` (no caller anywhere, goccy's);
+       `AnchorIdentity`, `CanonicalKeyName`, `ScalarKeyName`, `KeyAlias` (exported, used only inside `ast`).
+    3. ✅ (`2552dad7`) `Renderer.Verbatim`'s "⚠️ Provisional" notice removed (Fred, 2026-11-23).
+    4. ✅ Doc scrub. `fe93310d` rewrites goccy's node godoc (two comments named the wrong type); `21efa8b7` the voice
+       sweep, 0 clefts and 0 speech verbs left, done by three agents and reviewed; it fixed 4 comments wrong about the
+       code. `77adf9bf` removes four `nolint:unused` functions with no caller.
+    5. ✅ Coverage: 85.6% own, 90.9% from the module. Two defects found and fixed on the branch: 196
+       (`SequenceNode.Merge` misplaces head comments, `516f1821`) and 197 (`SetIsFlowStyle` stops at an anchor or a
+       tag, `b1c5e17d`). Left: the 0% lines are one-line accessors; `SequenceEntryNode.String` now renders "- " and its value
+       (`7faa6707`, Fred, 2026-11-23); 196 and 197 archived.
+
+13. ✅ **`parser`'s sub-packages become internal** (`52a612fa`, merged to master 2026-11-25) (Fred, 2026-11-25), as `codec/internal/` did: `parser/arena`, `parser/group`,
+    `parser/key` and `parser/probe` move to `parser/internal/{arena,group,key,probe}`. A pure move.
 
 ## Actions
+
+### Now — `token`
+
+Survey, 2026-11-23, at master `293d4c57`. Lint is clean. Coverage is 78.8% of statements.
+
+1. **The cut, a pure move.** `token.go` holds eight concerns. Each moves to its own file, with no code change,
+   checked by comparing the sorted declarations before and after:
+
+   | file | holds | lines now |
+   |---|---|---|
+   | `type.go` | `Character`, `Type`, `CharacterType`, `Indicator`, their tables | 18-490 |
+   | `schema.go` | `Schema`, the keyword tables, `ScalarType` | 493-590, 2772-2808 |
+   | `tag.go` | `YAMLTagPrefix`, `ReservedTagKeyword`, `ReservedTagOf` | 595-665 |
+   | `number.go` | the number shapes, `ParseInteger`/`ParseFloat`/`ParseBig*`, `FloatPastRange`, digit helpers | 666-1540, 2838-2867 |
+   | `quote.go` | `IsNeedQuoted`, `NeedsQuotedSpelling`, `LiteralBlockHeader`, `isTimestamp`, `isClockTime` | 1587-1805 |
+   | `position.go` | `Position`, `At` | 1821-1888 |
+   | `token.go` | `Token`, `Tokens`, `New`, `Make`, `Assemble`, the spans and the `Extent` | 1807-1820, 1890-2035, 2522-2836 |
+   | `constructors.go` | the `String`/`MakeString` ... `DocumentEnd`/`MakeDocumentEnd` pairs, `Invalid` | 2036-2520 |
+
+2. 📚 **Doc scrub.**
+   - `doc.go` holds two sentences. It needs the package overview: what a `Token` holds (value, position, end
+     offset, the packed spans), the two schemas, and which other packages read what.
+   - Ten pseudo-clefts: `numberShape is what a number's text says` (768), `The type is what the schema settled`
+     (1120), `this is where the conversion happens` (1198, 1274), `Position is where a token stands` (1821, 1893),
+     `It is what a reader wants` (2581), `is what the document wrote` (2827), `digitValue is what c is worth` (2852),
+     `What the number means is the caller's` (1527).
+   - About twenty speech verbs, eight of them in the paragraph every `MakeX` repeats ("A caller handing it straight
+     to a scanner wants this one"), plus `says` in `lines.go` (76, 81, 155), `decides` (425), `knows` (1122),
+     `refuses` (1180), `tells` (`keyname.go` 36).
+   - History in comments: "used to quote legacy keywords" (364), "the answer every token used to carry" (383),
+     "strconv.ParseFloat and strconv.ParseUint used to stand" (787), "stayed out of sight until" (`lines.go` 170).
+   - Five exported symbols have no godoc: `NumberType`, `NumberValue`, `ToNumber`, `Tokens.InvalidToken`, and
+     `KeyKind.String` in `keyname.go`. Old godoc in the goccy style: `New create reserved keyword token or number
+     token and other string token`, `SequenceEntry create token for SequenceEntry`, and the other pointer forms.
+3. ✅ (2026-11-24 sweep: done in `c4a4afcd` and `6bc7aa3d`, see item 8.3) **Unused exports -- Fred's call.** Nothing outside
+   `token` uses `ToNumber`, `NumberValue`, `NumberType`, `ReservedTagKeywordMap` or `Tokens.InvalidToken`, in any module of the repo;
+   they are the goccy API. Four setters have no caller outside the package: `SetEndLine`, `SetEndOffset`, `SetIndentNum`,
+   `SetTrailingBreaks`. Remove the first five, and unexport the setters?
+4. **Code shape.** The 25 pairs repeat one body each: a pointer form that calls the value form, and a value form
+   that measures the origin and fills five fields. Whether to keep both forms is a question for 3. 📝 Look for
+   the redundant work the scanner round found, once the cut makes the files readable. (2026-11-24 sweep: the shape
+   half is `139d24aa`; no redundant-work finding is recorded, so that half stays open)
+5. 🏁 **Coverage.** Functions at 0% inside the package, though other packages call them: `LiteralBlockHeader`,
+   `NeedsQuotedSpelling` (50%), `DetectLineBreakCharacter`, `IntegerBase`, `FloatBase`, `ReservedTagOf`,
+   `CanonicalBase64`, `KeyName` (23%), `Position.String`, `Token.Bytes`, `Detached`, `Clone`, `FromSource`,
+   `TextBytes`. A package's own tests should pin what it exports.
 
 ### Now — `internal/scanner`, in this order
 
@@ -109,7 +274,8 @@ Doc and code shape land as one commit per file group; the perf items are separat
    - `invalid.go:24` `scanPlainFirst` — two `if`s over `isAnchor`/`isAlias` that `inAnchorName` already folds; one expression
    - `invalid.go:40` `scanReservedChar`, `comment.go:19` `scanCommentIndicator`, `invalid.go:24` `scanPlainFirst` — three
      bodies running the same five statements: `addBuf`, `addOriginBuf`, `ErrInvalidToken`, `progressColumn`, `clear`.
-     ❌ Note `scanPlainFirst` is the one that does **not** call `ctx.clear()`. Settle whether that is deliberate before folding
+     ✅ Note `scanPlainFirst` is the one that does **not** call `ctx.clear()`. Settle whether that is deliberate before folding
+     (2026-11-24 sweep: settled 2026-09-08, `ctx.clear()` is dead in all five tails; see Code shape achievement 1)
    - `scanner.go:302-440` — eight copies of `scanned, err := X(ctx); if err != nil { return err }; if scanned { continue }`
 3. ⚡ **Redundant work** — each needs a before/after on `BenchmarkScannerNextToken`, not just a reading
    - `scanner.go:412` + `string.go:14` — the switch matches `'\''` or `'"'`, `scanQuote` re-branches on it. Split the case,
@@ -125,7 +291,7 @@ Doc and code shape land as one commit per file group; the perf items are separat
    `s.column` is the right gate and the comment was wrong to call it an indentation count: `"a: %foo"` and `"  %YAML 1.2"`
    are both refused. But a tab does not advance `s.column`, so a tab-indented `%` arrives at column 1 and reads as a
    Directive. `c-directive` allows no `s-separate` in front of it. Confirm against `perlref`, then refuse it.
-   A precise `TODO` sits at the site. Defect for [stream 2](2-correctness.md)
+   A precise `TODO` sits at the site. Defect for [stream 2](../2-correctness.md)
 5. 🏁 **Ledger move**
    - `internal/ledgers/ledger.go` — `Compare[T comparable](t, measured, known map[string]T)` plus the `PositionDefects`
      type lifted from `testscanner`
@@ -294,9 +460,11 @@ poison probe leaking into production code).
 
 ### Next
 
-8. ⏳ Repeat 1-3 on `parser` (see above), then `codec`, then `ast`
+8. ⏳ Repeat 1-3 on `parser` (see above), then `codec`, then `ast` -- still open 2026-11-24, see Trajectory 7
 9. 📝 Move `keyLedger`, `acceptanceLedger`, `jsonLedger`, `roundTripLedger` and `decodeLedger` into `internal/ledgers/`
-10. 🔍 Decide whether `internal/ledgers` gets its own `go.mod`. Nothing forces it now; the point is that nothing blocks it
+   -- still open 2026-11-24; `jsonTokenLedger` joined them in `internal/conformance/jsontokens_test.go`
+10. 🔍 Decide whether `internal/ledgers` gets its own `go.mod`. Nothing forces it now; the point is that nothing blocks it.
+    Still open 2026-11-24: no `go.mod` there
 
 ## Achievements
 
@@ -320,11 +488,11 @@ poison probe leaking into production code).
      `Scanner.Reset` and `Context.Reset` clear every field and keep the buffers, and `Init` calls `Reset` first;
      taking that call out fails both new reuse tests. 442c908 then keeps the scanner across `Parser.Reset`: 4 to 6
      fewer allocs a parse
-   - 🔍 **Fred's convention: every recyclable type gets a plain `Reset()`,** which the pools library calls to clear a
-     pooled object. On it: `Scanner`, `Context`, `Grouper`, `key.Set`, `key.Ledger`, `token.Lookback`. Off it:
-     `Parser.Reset(opts ...Option)` and `ast.Arena.Reset(n int)` do not satisfy `interface{ Reset() }`;
-     `tokenarena.Reset()` frees its chunks where `Recycle()` keeps them, the opposite of what a pool wants; and
-     `arena.Run` has only `Recycle(poison)`
+   - 🔍 (still open 2026-11-24: `Parser.Reset(opts ...Option)`, `ast.Arena.Reset(n int)`, `tokenarena.Reset()` and
+     `arena.Run.Recycle(poison)` are unchanged) **Fred's convention: every recyclable type gets a plain `Reset()`,** which the pools
+     library calls to clear a pooled object. On it: `Scanner`, `Context`, `Grouper`, `key.Set`, `key.Ledger`, `token.Lookback`. Off
+     it: `Parser.Reset(opts ...Option)` and `ast.Arena.Reset(n int)` do not satisfy `interface{ Reset() }`; `tokenarena.Reset()`
+     frees its chunks where `Recycle()` keeps them, the opposite of what a pool wants; and `arena.Run` has only `Recycle(poison)`
    - The mapping-run slab of `ast.Arena` is not recycled, about 1% of the bytes
 
 ### Doc scrub — `parser`
@@ -342,9 +510,9 @@ poison probe leaking into production code).
    - ✅ 3d5070a scrubs the 37 test files, 1,528 to 984 comment lines, four forks, same checks. Each test's doc now
      states what it holds and which failure it catches. Two history phrases survive in string literals (a subtest
      name in `tabseparation_test.go`, an assertion message in `explicitkey_test.go:30`): code, so left alone
-   - ❌ **Deleted, not moved.** The Summary above says history, rationale and measurements move to a package
-     `README.md`, as `internal/scanner` did. This pass deleted them; git has every line. Whether `parser/README.md`
-     gets them back is open
+   - ❌ (still open 2026-11-24: no `parser/README.md`) **Deleted, not moved.** The Summary above says history, rationale and
+     measurements move to a package `README.md`, as `internal/scanner` did. This pass deleted them; git has every line. Whether
+     `parser/README.md` gets them back is open
    - ✅ 1d4540d documents each `Step` field with its readers and caveats, after Fred questioned the type. Two old
      claims were wrong: `Depth` counts anchors, tags and "?" as well as collections, and `Index` counts handovers,
      not entries. The type stays as it is while the consumers are still landing
@@ -353,7 +521,8 @@ poison probe leaking into production code).
 
 ### Package split — `parser`
 
-8. ⏳ **Step 5 answered: nothing leaves `parser` (2026-09-10, a552fb9, on the branch, not merged)** ⭐⭐
+8. ✅ **Step 5 answered: nothing leaves `parser` (2026-09-10, a552fb9, on the branch, not merged)** ⭐⭐ (2026-11-24 sweep: on master
+   as `a552fb9f feat(parser): add YAMLVersion.Schema`)
    - The two candidates from the first measurement both fail. `YAMLVersion` and `YAML10`..`YAML13` are exported and
      appear in `WithYAMLVersion`'s signature, so a move needs an alias left behind; and `schemaInForce`,
      `endVersionScope` and `retypeAhead` read `scan`, `reader` and `tokens`. What is pure comes to 39 lines. Tag
@@ -365,8 +534,9 @@ poison probe leaking into production code).
      test pinning the two copies. `transform` calls `cfg.version.Schema()` and its copy is deleted
    - `TestVersionSchemaMatchesTheParse` checks the method against a parse for the four versions, the empty version
      and an undefined one
-   - 🔍 The reverse question is worth one pass: `grep -rniE "mirrors|duplicates"` over the repo found exactly one
-     other admitted duplicate of parser logic, and it was this one
+   - ✅ (2026-11-24 sweep: the same grep over non-test Go finds no admitted copy of parser logic; the nearest is
+     `codec/jsontoken.go:1397`, where the token stream copies `ToJSON`'s key naming) The reverse question is worth one pass: `grep
+     -rniE "mirrors|duplicates"` over the repo found exactly one other admitted duplicate of parser logic, and it was this one
 
 7. ✅ **`options` holds what an `Option` writes (2026-09-10, 681f065, merged)** ⭐⭐
    - Fred's call: the settings are a struct too. `onComplete`, `chunkSize`, `version`, `mergeKeys`, `keepComments`,
@@ -435,7 +605,7 @@ poison probe leaking into production code).
    - ⚠️ **A hand-written `token.Token` has `EndLine` 0**, and `keyEndLine` then reads every key as standing on the line
      above its `':'` -- `a: 1` groups as an implicit null key and no case fails. The helper goes through
      `token.Assemble` and `token.MeasureOrigin`
-   - 🔍 **The `isNotMapKeyType` refusal in `keyBefore` looks unreachable.** See the appendix
+   - 🔍 **The `isNotMapKeyType` refusal in `keyBefore` looks unreachable.** See the appendix. Still open 2026-11-24
    - Still uncovered in `group`: `groupExplicitKeysIn`, `groupMapKeysByValue`, `keyBefore`, `buildExplicitKey` and the
      flow-collection paths. A second round
 
@@ -466,7 +636,7 @@ poison probe leaking into production code).
      gained meanwhile was `tags_test.go` (+22/-5). At the rebased parent all four split inputs are byte-identical to
      the files cut, and the 174/174 count holds against the rebased tree
 
-1. ⏳ **`parser` splits three ways (2026-09-10, d5095c9)**
+1. ✅ **`parser` splits three ways (2026-09-10, d5095c9)** (2026-11-24 sweep: on master as `75ca267c`)
    - `parser/group` takes `TapeToken`, `TokenGroup`, `TokenGroupType` and `Grouper` — the old `token.go`,
      `grouping.go` and `properties.go` — plus a new `tape.go`. `parser/arena` takes `runarena.go` as `arena/run.go`.
      `parser/probe` takes the `yamlprobe` constant `ReuseReleased` from `poison.go`
@@ -664,12 +834,13 @@ poison probe leaking into production code).
 
 ## Appendix — concerns
 
-- 🔍 **`isNotMapKeyType` cannot fire where it is called.** `keyBefore` (`token_group.go:769`) reaches it only for a
+- 🔍 (still open 2026-11-24: the guard stands at `parser/group/token_group.go:1032`, after the `closesFlowCollection` branch, and
+  no test names it) **`isNotMapKeyType` cannot fire where it is called.** `keyBefore` (`token_group.go:769`) reaches it only for a
   candidate that `hasNoKey` did not treat as an absent key and that `closesFlowCollection` did not take at line 736.
   `isNotMapKeyType` minus `precedesAbsentKey` is `{MappingEndType, SequenceEndType}`, and those two are exactly what
-  `closesFlowCollection` catches first, so "found an invalid key for this map" never comes from there. A case written
-  to pin that refusal failed, which is how it turned up. Either the guard is dead or its condition is wrong -- Fred's
-  call, and the code is untouched meanwhile.
+  `closesFlowCollection` catches first, so "found an invalid key for this map" never comes from there. A case written to pin that
+  refusal failed, which is how it turned up. Either the guard is dead or its condition is wrong -- Fred's call, and the code is
+  untouched meanwhile.
 
 - **Naming and uniqueness have to move together.** `mapKeyIdentity`, `keyDisplayName` and `builtKeyIdentity` answer
   "what is this key called"; the ledger answers "have I seen it". A fix to the naming half that does not reach the
@@ -677,6 +848,7 @@ poison probe leaking into production code).
   boundary.
 - **`parseFlowMap` is 213 lines**, the largest function in the package by a wide margin, and `parseMapValue` is 137.
   The file cut moves them; it does not touch them. Whether they come apart is a question for the code-shape step.
+  (2026-11-24 sweep: `8afc5f62` splits `parseFlowMap` per entry; `parseMapValue` not checked)
 
 - **The split names six files that have no test of their own.** Once every case has an owner, `blanks.go`,
   `comment.go`, `document.go`, `indent.go`, `tagtext.go` and `cursor.go` are the production files left with no
@@ -691,10 +863,11 @@ poison probe leaking into production code).
   imported structs, so an unkeyed local literal passes lint. Left out of this pass on purpose — it is a separate commit
   and the move should stay reviewable as moved text.
 
-- ❌ **`TestStateLedger` is already red**, on `quality/scanner-doc` and at its base commit alike — three entries drifted
-  (`indentNum==column-1/spaces` 7 -> 8, `/tab` 5 -> 12, `lastIndentLevel==indentLevel` 2,729 -> 4,211). Not caused by
-  this round, and it only shows under `go test -tags yamlprobe`, which no CI job runs. Re-baseline it as part of the
-  ledger move, since a ledger nobody runs is not a ratchet.
+- ✅ (2026-11-24 sweep: re-baselined on 2026-09-08, see Ledger layout achievement 2, and again by `649099c7` on 2026-11-20)
+  **`TestStateLedger` is already red**, on `quality/scanner-doc` and at its base commit alike — three entries drifted
+  (`indentNum==column-1/spaces` 7 -> 8, `/tab` 5 -> 12, `lastIndentLevel==indentLevel` 2,729 -> 4,211). Not caused by this round,
+  and it only shows under `go test -tags yamlprobe`, which no CI job runs. Re-baseline it as part of the ledger move, since a ledger
+  nobody runs is not a ratchet.
 
 - **The ledger move loses a local signal.** Wherever `internal/ledgers/` ends up, a scanner change no longer breaks a ledger
   from `go test ./internal/scanner/`. In the main module `go test ./...` still catches it; as its own module, only CI does.

@@ -1,5 +1,12 @@
+> [!CAUTION]
+> **Archived 2026-11-24 by Fred.** Stream 13 is complete: one key identity, defects 112 to 115 fixed. The `BenchmarkWorkloads` before/after for step 8 was never
+> recorded; it is in [stream 22](../22-open-issues.md), section 5, and folds into the benchmark re-measure (action 1.7). Do not update this document.
+
 > [!NOTE]
-> Last revision: 2026-09-11 (115 landed) -- was: 2026-09-11 — drafted after the negative-zero fix, for Fred's review. Nothing below "Achievements" is built yet.
+> Last revision: 2026-11-24 (sweep against master `6046ef22`): every step but the benchmark is on master, and defects
+> 112-115 are closed in `archives/correctness-closed.md`. The generator half now lives in conformance-suites. Open: step 8,
+> no recorded before/after `BenchmarkWorkloads`. The `validateDuplicateKey` candidate is not a defect: it refuses.
+> Previous: 2026-09-11 (115 landed) -- was: 2026-09-11 — drafted after the negative-zero fix, for Fred's review. Nothing below "Achievements" is built yet.
 
 # Key identity — one rule for "are these two keys one key?"
 
@@ -21,30 +28,30 @@ Who compares keys today, and by what:
 |---|---|---|---|
 | Parser duplicate check | kind + canonical name from the node | `parser/keys.go` over `ast.KeyName`, `TaggedKeyName`, `CanonicalKeyName`; collections through `ast.KeyIdentityWithAnchors` | ✅ the reference: the decoder, ToJSON and the tokens all read its record through `refuseDuplicateKeys` |
 | Decoder into a Go map | Go `==` | `keyedMap`, `buildFrame` | ✅ agrees with the parser since the zero and `!!int` fixes, for the Go types a decode builds |
-| Merge override | Go `==`, plus a scan for `time.Time`, `*big.Int`, `*big.Float` | `keyedMap.holds`, `buildFrame.holds`/`put` | ⏳ patched case by case today |
-| `MapSlice` (`index`, `Set`, `NewMapSlice`) | `sameMapKey` | `codec/orderedmap.go` | ⏳ numbers and timestamps by value since today; strings, `Base64` and the rest by `==` |
-| `!!omap` duplicates | JSON member text | `tojson.go` (`orderedMapJSON`) | ❌ measured: refuses `[{1: a}, {"1": b}]` and a binary/string pair as a *duplicate* (they collide only as JSON names, which is `ErrNotJSON`), and accepts one instant in two zones |
-| `!!omap` duplicates | `keyName` text, no kind | `jsontokenemit.go` | ❌ measured: the same three answers as ToJSON |
+| Merge override | Go `==`, plus a scan for `time.Time`, `*big.Int`, `*big.Float` | `keyedMap.holds`, `buildFrame.holds`/`put` | ✅ 2026-11-24: through `codecutils.KeyIDOf` (step 4) |
+| `MapSlice` (`index`, `Set`, `NewMapSlice`) | `sameMapKey` | `codec/orderedmap.go` | ✅ 2026-11-24: `codecutils.SameMapKey` over `KeyIDOf`, which covers `Base64` |
+| `!!omap` duplicates | JSON member text | `tojson.go` (`orderedMapJSON`) | ✅ 2026-11-24 (see end of cell). Was ❌ measured: refuses `[{1: a}, {"1": b}]` and a binary/string pair as a *duplicate* (they collide only as JSON names, which is `ErrNotJSON`), and accepts one instant in two zones. ✅ 2026-11-24: fixed by 115 |
+| `!!omap` duplicates | `keyName` text, no kind | `jsontokenemit.go` | ✅ 2026-11-24: fixed by 115; was the same three answers as ToJSON |
 | `!!omap` duplicates | `sameMapKey` | `walkvalue.go` (`orderedMapOfWalked`), `decode.go` (`orderedMapOf`) | ✅ measured right on every pair |
 | `!!set` duplicates | the parser's check: a `!!set` is a mapping | | ✅ measured right; `{1, "1"}` is two keys, and ToJSON reports the JSON-name collision as it does for any mapping |
-| Encoder | nothing | `encodeMap`, `encodeMapSlice` | ❌ bug (1): `map[any]any{1: a, uint64(1): b}` writes `1:` twice |
-| `!!binary` key | parser: the text, as a **string** | `TaggedKeyName` has no `BinaryTag` case | ❌ bug (2): `!!binary "AA=="` and `"AA=="` refused as one key; the decoder keeps them apart |
+| Encoder | nothing | `encodeMap`, `encodeMapSlice` | ✅ 2026-11-24: 113, `cd558c73`; was bug (1), `map[any]any{1: a, uint64(1): b}` writing `1:` twice |
+| `!!binary` key | parser: the text, as a **string** | `TaggedKeyName` has no `BinaryTag` case | ✅ 2026-11-24: 114, `1626041e`; was bug (2): `!!binary "AA=="` and `"AA=="` refused as one key; the decoder keeps them apart |
 | JSON-compatible mode | the JSON member name | `JSONNameOnly` in the parser | ✅ a second identity on purpose; stays, derived from the same names |
-| Error sentinel | `codec.ErrDuplicateKey` and `errors.ErrDuplicateKey` | two variables | ❌ `errors.Is` matches one and not the other |
+| Error sentinel | `codec.ErrDuplicateKey` and `errors.ErrDuplicateKey` | two variables | ✅ 2026-11-24: `09d33bf0` dropped `codec.ErrDuplicateKey`; was: `errors.Is` matched one and not the other |
 
 The generator carries a model of each of these, inventoried by `conformance-5` (2026-09-11). They are the other side of every
 comparison the test suite makes, so they must state their own rules and never call the library's:
 
 | Model comparer | Compares by | State |
 |---|---|---|
-| `yamlgen.SameKey` (and `yamlcorpus.holdsTheKey` through it) | `keyKind` + `ast.CanonicalKeyName` on `KeyText` | ❌ calls the library's rule |
-| `yamlgen.keyKind` | files a `Binary` key as a string, on purpose | ❌ copies bug 114, so the model cannot see it |
+| `yamlgen.SameKey` (and `yamlcorpus.holdsTheKey` through it) | `keyKind` + `ast.CanonicalKeyName` on `KeyText` | ✅ 2026-11-24: `f3abe0dc`; own kind table and UTC rule, now in conformance-suites `yaml/yamlgen/value.go` |
+| `yamlgen.keyKind` | files a `Binary` key as a string, on purpose | ✅ 2026-11-24: `keyKind` returns `classBinary` for `Binary` |
 | `yamlgen.keyString` + `Normalize`/`normalizeMap` | Go value → name, for the harness; folds collisions into a `Collision` | ✅ the harness twin of step 2's value constructor — must stay separate code |
-| `yamlgen.keyedMap.holds` + `sameKeyValue` | Go `==` plus a scan for `time.Time`, `*big.Int`, `*big.Float` | ⏳ copies codec's merge override; moves with step 4 |
+| `yamlgen.keyedMap.holds` + `sameKeyValue` | Go `==` plus a scan for `time.Time`, `*big.Int`, `*big.Float` | ✅ 2026-11-24: kept as the model's own scan (`sameKeyValue`), now with `Base64`; owned by conformance-suites |
 | `yamlgen.keyValue` / `Map.Decoded` | Go `==` | ✅ right while the decoder builds one Go type per YAML key |
-| `yamlgen.orderedMapDecoded` | `KeyText`, a string, where `MapSliceSeq` holds the resolved value | 🔍 may be hidden: the generator may draw only string `!!omap` keys |
+| `yamlgen.orderedMapDecoded` | `KeyText`, a string, where `MapSliceSeq` holds the resolved value | ⛔ 2026-11-24: moved to conformance-suites; `696444c7 test(yamlgen): key an !!omap entry by what its key resolves to` addressed it. Was: may be hidden: the generator may draw only string `!!omap` keys |
 | `yamlgen.keyFamily` | coarser than identity: keeps `NULL` from being drawn beside `null` | ✅ a draw filter, not a comparer — leave it |
-| test-only: `sameValue`, `yamlcorpus.sameNumerically`, `keyedByName` | values across Go types, names through `keyString` | ⏳ follow whatever step 2 settles |
+| test-only: `sameValue`, `yamlcorpus.sameNumerically`, `keyedByName` | values across Go types, names through `keyString` | ⛔ 2026-11-24: moved to conformance-suites with the generator |
 
 Filed in the stream-2 ledger: bug (1) is **113**, bug (2) is **114** (with the `!!omap` suspicion unnumbered until measured).
 
@@ -65,23 +72,31 @@ YAML 1.1 plain timestamp keys left as strings; negative zero; wide numbers compa
    constructor on the decoded key equals the node constructor on the node. This is what keeps side 2 from drifting again.
 4. ✅ **Route every comparer through them.** `sameMapKey`, the merge override, the encoder, and (115) every `!!omap` check: the
    four readers now read the parser's record on the sequence and keep no check of their own.
-5. ⏳ **Fix the two open bugs on the way.** 114 committed; 113 written, with `SkipDuplicateMapKey`. (1) The encoder refuses a mapping whose keys share an identity. (2) `!!binary` gets its kind.
-6. ⏳ **One sentinel.** Written. `codec.ErrDuplicateKey` becomes the same value as `errors.ErrDuplicateKey`.
-7. 🏁 **Generator** (`conformance-5`): `yamlgen.SameKey` gets its own kind table, binary included, and its own UTC comparison for a
+5. ✅ **Fix the two open bugs on the way.** 114 committed; 113 written, with `SkipDuplicateMapKey`. (2026-11-24 sweep: on master,
+   `1626041e fix(ast): give a "!!binary" key a kind of its own` and `cd558c73 fix(codec): reject a Go map whose keys are one YAML
+   key twice`; `codec.SkipDuplicateMapKey` exists.)
+   (1) The encoder refuses a mapping whose keys share an identity. (2) `!!binary` gets its kind.
+6. ✅ **One sentinel.** Written. (2026-11-24 sweep: `09d33bf0 refact(codec): drop codec.ErrDuplicateKey for errors.ErrDuplicateKey`.)
+   `codec.ErrDuplicateKey` becomes the same value as `errors.ErrDuplicateKey`.
+7. ✅ 🏁 **Generator** (`conformance-5`): (2026-11-24 sweep: `f3abe0dc test(yamlgen): compare keys by YAML kind in SameKey, without
+   ast`; the generator now lives in conformance-suites.)
+   `yamlgen.SameKey` gets its own kind table, binary included, and its own UTC comparison for a
    timestamp, and stops calling `ast.CanonicalKeyName`. `keyKind` stops filing binary as a string. `keyedMap.holds` follows step 4.
    `KeyText` already names by its own rule since `test(yamlgen): name a zero or wide float key by value in KeyText`.
-8. ⚡ **Measure.** `BenchmarkWorkloads` before and after; a Go map lookup stays the fast path, the identity only on a miss that can match.
+8. ⚡ **Measure.** Still open 2026-11-24: no key-identity commit records a `BenchmarkWorkloads` figure.
+   `BenchmarkWorkloads` before and after; a Go map lookup stays the fast path, the identity only on a miss that can match.
 
 ## Actions
 
-1. ⚠️ 🔍 Measure the `!!omap` and `!!set` duplicate checks on all four readers before touching them, so the table above is facts.
-2. ⚠️ 📝 Bug (2): a binary kind in `TaggedKeyName` and in the value constructor. Needs Q1.
-3. ⚠️ 📝 Bug (1): the encoder's duplicate check, on the value constructor. Needs Q2.
-4. 📝 Steps 1–3: the identity, the two constructors, the agreement test. One commit per constructor, then the test.
-5. 📝 Step 4: move `!!omap`/`!!set` onto it; drop the ad hoc scans in the merge override where the constructor covers them.
-6. 📝 Step 6: the sentinel. Needs Q3.
-7. 📝 Step 7: hand to `conformance-5` with the constructor names.
-8. ⚡ 📝 Benchmark, then land with the generator side, as the timestamp work landed.
+1. ✅ Measure the `!!omap` and `!!set` duplicate checks on all four readers before touching them, so the table above is facts.
+2. ✅ (`1626041e`) Bug (2): a binary kind in `TaggedKeyName` and in the value constructor. Needs Q1.
+3. ✅ (`cd558c73`) Bug (1): the encoder's duplicate check, on the value constructor. Needs Q2.
+4. ✅ (`9ae1a0bf`, `0cdc47ed`) Steps 1–3: the identity, the two constructors, the agreement test. One commit per constructor, then the test.
+5. ✅ (115, `a663cd87` to `a9ea7fa1`) Step 4: move `!!omap`/`!!set` onto it; drop the ad hoc scans in the merge override where the constructor covers them.
+6. ✅ (`09d33bf0`) Step 6: the sentinel. Needs Q3.
+7. ✅ (`f3abe0dc`) Step 7: hand to `conformance-5` with the constructor names.
+8. ⚡ 📝 Benchmark, then land with the generator side, as the timestamp work landed. Landed without the benchmark; still open
+   2026-11-24.
 
 Fred's rulings, 2026-09-11:
 
@@ -116,6 +131,9 @@ Measured on `0a772bf` before building it:
 | `a: 1` / `a: 2`, block or flow, and `1` / `0x1` | refused | last | refused | ❌ **both**: `{"a":1,"a":2}` |
 | `!!omap [{a: 1}, {a: 2}]` | refused | ❌ **refused** | refused | ❌ **refused** |
 
+(2026-11-24 sweep: the three ❌ cells were fixed by steps 1-3 below, held by `TestAnAllowedRepeatKeepsOneEntryOnEveryPath` and
+`TestAnAllowedOrderedMapRepeatKeepsOneEntryOnEveryPath`.)
+
 The design:
 
 1. ✅ **The parser records every repeat** (`fix(parser): record repeated keys under WithAllowDuplicateMapKey`). `WithAllowDuplicateMapKey` stops recording today, so no loader can tell which entry
@@ -144,11 +162,16 @@ The design:
    ✅ The alias-entry gap is closed by (A).
 3b. ✅ Found on the way: `e36e48c fix(codec): read "!!omap &o [...]" on the tree as the walk reads it`. `orderedMapShape` did not
    look through an anchor after the tag, so the tree refused a document the other three readers read.
-3c. 🔍 Unmeasured: under allow, `!!omap [{a: 1, a: 2}]` -- one entry repeating its own key. The walk sees a one-entry
+3c. ✅ (2026-11-24 sweep: `0140f415 fix(codec): read an "!!omap" entry that repeats its own key as a repeat`. Probed on master:
+   ToJSON refuses it with `mapping key "a" already defined`, and `Unmarshal` under `WithAllowDuplicateMapKey` reads `[{a 2}]`.)
+   Unmeasured: under allow, `!!omap [{a: 1, a: 2}]` -- one entry repeating its own key. The walk sees a one-entry
    `map[string]any` after the repeat collapses; the tree sees two `Values` and refuses the shape. Check before calling it a defect.
-3d. 🔍 Known limit: a collection key (`!!omap [{[a]: 1}, {[a]: 2}]`) is recorded in no `!!omap` set, since only scalar keys go
+3d. ⛔ (2026-11-24 sweep: limit confirmed. `Unmarshal` refuses it with `a sequence cannot be a key in a Go map`.)
+   Known limit: a collection key (`!!omap [{[a]: 1}, {[a]: 2}]`) is recorded in no `!!omap` set, since only scalar keys go
    through `RecordOnce`. Such a key is unhashable in Go anyway; the readers fail it for that.
-4. 🔍 `Decoder.validateDuplicateKey` (`decode.go`) is **not** an identity check, traced 2026-09-11: it refuses two YAML keys that
+4. ✅ (2026-11-24 sweep: probed, no defect. `1: a` and `1.0: b` into a `map[float64]string` returns `duplicate key "1"` at
+   `[2:1]`, so nothing is dropped silently.)
+   `Decoder.validateDuplicateKey` (`decode.go`) is **not** an identity check, traced 2026-09-11: it refuses two YAML keys that
    land on one *Go* key of the destination -- `1` and `"1"` both named `"1"` in a `map[string]T`, or a struct's field twice. That
    is a different question from the parser's, and it stays. But it compares only string keys, so `1` and `1.0` decoded into a
    `map[float64]T` both become `float64(1)`, and one value is likely dropped with nothing reported. Unmeasured; a candidate
@@ -167,7 +190,8 @@ Landed on local master (`d36547e`, unpushed) or on `conformance-fixes`, 2026-09-
 4. ✅ `fix(codec): compare a merged timestamp key with an own key by instant` ⭐
 5. ✅ `fix(parser): resolve a YAML 1.1 timestamp written as a plain key` ⭐⭐
 6. ✅ `feat(codec): write a time.Time held in an interface as "!!timestamp"` ⭐⭐
-7. ⏳ On `conformance-fixes`, waiting on the generator side: `fix(token): name a key "-0" as 0 and a wide float key by its value`
+7. ✅ (2026-11-24 sweep: on master as `2144b775` and `c985ac58`; closed as 112.)
+   On `conformance-fixes`, waiting on the generator side: `fix(token): name a key "-0" as 0 and a wide float key by its value`
    and `fix(codec): compare map keys by YAML value, not by Go numeric type`. ⭐
    Each fix was right and each was a patch at one comparer. This plan exists because the next one should not be.
 9. ✅ **Landed on local master at `f3abe0d`, 2026-09-11** (unpushed; rebased onto parser-quality's `442c908`): the negative-zero

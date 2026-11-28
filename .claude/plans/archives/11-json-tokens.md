@@ -1,5 +1,13 @@
+> [!CAUTION]
+> **Archived 2026-11-24 by Fred.** Stream 11 is complete: `ToJSONTokens` ships, `ToJSON` runs over it, and `yaml-lexer` is ported. The one open call (`jsonTokener.step` on
+> every token) is in [stream 22](../22-open-issues.md), action 2.2. Do not update this document.
+
 > [!NOTE]
-> Last revision: 2026-09-15 -- every step and every action closed. Action 4 turned out to be built
+> Last revision: 2026-11-24 sweep against master `6046ef22`. Five open items closed by code that landed since
+> (`Budget`, `OneDocument`, the `JSONToken` lifetime godoc) or by the `core` port branch (`1_000`, `safeParse`). Still
+> open: Fred's call on the 5.9% path bookkeeping, the `codec` size question, and the two parked streaming items. The
+> `core` and `codescan` branches still carry `replace` directives: go-yaml has no release of its own yet.
+> Previous: 2026-09-15 -- every step and every action closed. Action 4 turned out to be built
 > already: `conformance/jsontokens_test.go` scores the suite through the tokens and `jsonTokenLedger`
 > ratchets the three departures. Revised 2026-09-14 -- step 3 and Action 3 done. `ToJSON` is twelve lines over the token stream, and
 > the emitter builds a token from the node instead of writing JSON text and reading it back. Revised
@@ -7,7 +15,7 @@
 > that `ToJSON` and `ToJSONTokens` must not diverge. Opened 2026-09-08 on `feat/json-token`. Fred's two calls on the day: the token API lives
 > **in `codec`**, and the benchmark runs **in a worktree of `go-openapi/core`**, against the lexer benchmarks
 > already published there. The third call — how `ToJSON` and the token emitter share one reading of aliases
-> and merges — is answered in [`reference/json-token-consumer.md`](reference/json-token-consumer.md) §6 and
+> and merges — is answered in [`reference/json-token-consumer.md`](../reference/json-token-consumer.md) §6 and
 > settled as step 3 below — and answering it turned up **two defects in `ast`**, recorded there and in the open
 > items.
 
@@ -30,7 +38,7 @@ job is to undo goccy's rune-index offsets, and nobody has measured this fork aga
 `core/json` already publishes numbers for.
 
 What the consumer needs, what it already does, and what the walk does not hand over is recorded in
-[`reference/json-token-consumer.md`](reference/json-token-consumer.md). Read it before step 2.
+[`reference/json-token-consumer.md`](../reference/json-token-consumer.md). Read it before step 2.
 
 ## Trajectory
 
@@ -163,7 +171,8 @@ What the consumer needs, what it already does, and what the walk does not hand o
    `jsonPathFrame` stack on every token so `Path` and `Depth` can answer about the token in hand, and `ToJSON`
    calls neither. Deleting the `t.step(tok)` call and re-measuring: **-2.4% geomean** (azure_swagger -4.3%,
    p=0.009; the other five all move the same way below significance), which would put the gap at roughly
-   +3.4%. ❓ **For Fred:** accept the 5.9%, or spend a round making the path bookkeeping something a consumer
+   +3.4%. ❓ (still open 2026-11-24: no option landed; `jsonTokener.emit` still calls `t.step(tok)` on every token,
+   `codec/jsontoken.go`) **For Fred:** accept the 5.9%, or spend a round making the path bookkeeping something a consumer
    asks for — an option `ToJSON` leaves off, since it never reads a path.
 
    - **The differential moved to the decoder**, as planned. `TestJSONTokensRebuildWhatToJSONWrites` holds by
@@ -189,15 +198,16 @@ What the consumer needs, what it already does, and what the walk does not hand o
 
 ## Open items
 
-- ⏸ **Streaming the lexer is punted. Fred, 2026-09-08.** `yaml-lexer` materialises the stream into a
+- ⏸ (still parked 2026-11-24) **Streaming the lexer is punted. Fred, 2026-09-08.** `yaml-lexer` materialises the stream into a
   `[]emit` slice and serves `NextToken` from it, so a token and its path never exist at the same instant —
   which is why the pointer is tracked twice and why the slice is the memory that remains. Deleting it means
   resolving the push/pull mismatch: `ToJSONTokens` hands tokens over, `lexers.Lexer` asks for them.
   **Not now.** It is a hard problem and the layers under it have to settle first; another change here would
   land on ground that is still moving. The same ruling already stands for the library's own streaming — see
-  [`reference/streaming-puzzle.md`](reference/streaming-puzzle.md), which is where to start when it reopens.
+  [`reference/streaming-puzzle.md`](../reference/streaming-puzzle.md), which is where to start when it reopens.
 
-- 📝 **A corpus differential agrees where the corpus is silent.** `TestJSONTokensRebuildWhatToJSONWrites`
+- 📝 (still open 2026-11-24 as a question for the decoder differential; the corpus moved to conformance-suites, and
+  Fred ruled 2026-09-11 that the decoder and `ToJSON` may diverge within their targets) **A corpus differential agrees where the corpus is silent.** `TestJSONTokensRebuildWhatToJSONWrites`
   passed over 10,668 documents while `ToJSONTokens` and `ToJSON` named an alias key differently — no corpus
   document stands an alias or an anchor as a mapping key over a float whose two spellings differ
   (`b54b7a0`). `TestJSONTokensSpellAKeyAsToJSONDoes` writes the five shapes out by hand. The two converters
@@ -209,7 +219,8 @@ What the consumer needs, what it already does, and what the walk does not hand o
   no anchor, +25.8% walk B/op at 100% anchored. Verified on `7f27e78` + the pin in `.worktrees/tmp/pin-combined`.
   Committed as `fa56267` on `json-token`, rebased onto master over `b588956`, with
   `TestAnchoredTargetSurvivesTheRewind` guarding it. Fred's reparse fallback is not needed.
-- ⏳ **Scope agreed with the `go-yaml-perf` session, 2026-09-08.** It owns the key-naming walk moving into
+- ✅ (2026-11-24 sweep: both halves landed, the seam as `7f27e78` and the pin as `813f91a`; defect 72 is closed)
+  **Scope agreed with the `go-yaml-perf` session, 2026-09-08.** It owns the key-naming walk moving into
   `ast` — `ast/keyname.go`, `ast/keyidentity.go`, `codec/{decode,keys,walkstruct,tojson}.go`,
   `parser/parser.go`'s `mapKeyIdentity`. This stream owns defect 72, the anchored-node pin, which is 61
   lines across `ast/arena.go` and `parser/anchors.go` and touches none of those seven files.
@@ -225,30 +236,37 @@ What the consumer needs, what it already does, and what the walk does not hand o
   `unwrapMergeValue`, so it inherited 72. `6e3da55` gave it `codec.ToJSONTokens` and `e0e2f56` gave it
   `codec.ToJSON`, which now reads a merge through the same emitter. The decoder keeps its own reading,
   `eachEntryOwnFirst` and `eachMergedEntry`, on purpose: it is the differential that found 41, 42 and 69.
-- 🔍 **Do the decoder and `ToJSON` order a merge alike?** `ToJSON` appends merged keys at the end of the
+- ✅ (2026-11-24 sweep: answered by step 1; both put own keys first and merged keys after, and
+  `TestToJSONMatchesTheValueConverter` holds it) **Do the decoder and `ToJSON` order a merge alike?** `ToJSON` appends merged keys at the end of the
   mapping, because it cannot dedup against the mapping's own keys until it has seen them all. The decoder
   reads own entries first. Two mappings holding the same members are the same JSON *value* whatever their
   order — as a *token stream* they differ, and `core/json`'s ordered document records the difference. **A
   token consumer can see a divergence a value consumer cannot.** Step 1.
-- ⏸ **`NextToken` or `iter.Seq`** — folded into the streaming ruling above, and parked with it.
+- ⏸ (still parked 2026-11-24; `JSONTokens.Tokens` returns an `iter.Seq`)
+  **`NextToken` or `iter.Seq`** — folded into the streaming ruling above, and parked with it.
   Previously: `iter.Seq` is the walk's native shape. `lexers.Lexer` wants a pull API,
   and `iter.Pull` pays a coroutine switch per token. `core/json/lexers` is ours to change, and `default-lexer`
   already keeps separate push and pull cores because the closure fallthrough measured worse — so the shape of
   the answer exists there. Let step 6 decide it with a number.
-- 📝 **`1_000` reads as a string, and that is right.** Underscores in an integer are a YAML 1.1 spelling; the
+- ✅ (2026-11-24 sweep: recorded on `core`'s `feat/yaml-lexer-go-yaml` in `json/lexers/yaml-lexer/README.md`, the
+  "1.1-only integers" row, and pinned in its `lexer_test.go`) **`1_000` reads as a string, and that is right.** Underscores in an integer are a YAML 1.1 spelling; the
   1.2 core schema has no such production. `YL` normalises it to `1000` because goccy resolves 1.1-ish. The
   port changes the answer for that document, and the consumer's `CONFORMANCE.md` should say so.
-- 📝 **Multiple documents.** `ToJSON` converts the first and refuses only a stream whose later documents
+- ✅ (2026-11-24 sweep: `JSONTokens.OneDocument` makes a second document an error)
+  **Multiple documents.** `ToJSON` converts the first and refuses only a stream whose later documents
   cannot be converted; `YL` refuses any stream of more than one, since a JSON token stream has one root. The
   stricter rule belongs to the consumer, not to us — but the emitter has to make it cheap to apply.
-- 📝 **The circuit breakers.** `YL` carries four, all off by default: token count (the only bound on alias
+- ✅ (2026-11-24 sweep: `JSONTokens.Budget` caps the tokens of one document, placed on its token since `3fb8eebf`;
+  depth stays with the parser's own limit; the scalar size and pointer breakers stay with the consumer) **The circuit breakers.** `YL` carries four, all off by default: token count (the only bound on alias
   fan-out, so the billion-laughs defence), container depth, single-scalar bytes, and the pointer. Decide which
   belong on our emitter and which stay with the consumer. Depth and token count look like ours; the walk
   recurses, and an alias replayed from a recorded token run fans out exactly as goccy's does.
-- 📝 **`safeParse` should become unnecessary.** `YL` wraps goccy in a `recover` because a malformed input
+- ✅ (2026-11-24 sweep: `safeParse` is gone from `core`'s `feat/yaml-lexer-go-yaml`, with `walk.go`; the branch ran
+  2.3M fuzz executions clean) **`safeParse` should become unnecessary.** `YL` wraps goccy in a `recover` because a malformed input
   panicked it. Dropping that wrapper is a claim about our parser's fuzzing, and it should be made explicitly
   rather than by omission.
-- 🔍 **Value lifetime.** `cursor.textAt` returns either a substring of the source or `string(buf)` — a fresh
+- ✅ (2026-11-24 sweep: the `JSONToken` godoc in `codec/jsontoken.go` states it: a `Value` stays valid as long as the
+  source does) **Value lifetime.** `cursor.textAt` returns either a substring of the source or `string(buf)` — a fresh
   copy — so a token's text is never a window into a reused scratch buffer, and a consumer may hold it for as
   long as the source lives. Worth stating in the doc comment: it is a stronger contract than the walk's own
   "good until `Leave` returns", which governs the nodes and not the strings.
@@ -256,7 +274,8 @@ What the consumer needs, what it already does, and what the walk does not hand o
   back; under `WithJSONCompatible` it refuses instead, and `WithJSONCompatible` is always on. `YL` refuses
   with `ErrComplexKey`. The sink refactor did not reopen it: `TestToJSONRefusesWhatJSONCannotSpell` holds the
   refusal and the text read-back is gone.
-- 📝 **`codec` grows by this.** It is already the second-largest package in the index — 42 entries, 88 with
+- 📝 (still open 2026-11-24, routed to stream 10)
+  **`codec` grows by this.** It is already the second-largest package in the index — 42 entries, 88 with
   methods — and stream 1 has it as an open item. Six or so new names land here by Fred's call; whether that
   forces the `codec` review sooner is a question for stream 10.
 
@@ -283,7 +302,7 @@ Nothing in either branch depends on unmerged go-yaml work: everything it needs i
 
 Nothing yet — the stream opened 2026-09-08.
 
-Findings recorded on the way in (see [`reference/json-token-consumer.md`](reference/json-token-consumer.md)):
+Findings recorded on the way in (see [`reference/json-token-consumer.md`](../reference/json-token-consumer.md)):
 
 - **`ToJSON`'s anchor map is not an omission — the node it would follow instead is silently wrong.**
   `ast.AliasNode.Target` is populated during a walk and readable, so the first reading of this was that it

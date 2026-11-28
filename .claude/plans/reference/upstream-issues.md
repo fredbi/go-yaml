@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **Reference, not a plan.** The 142 upstream issues open at the fork point, measured against their own reproducers.
 >
-> The live plan is [0-fork-posture.md](../0-fork-posture.md) and [2-correctness.md](../2-correctness.md). Record new decisions there, not here.
+> The live plan is [0-fork-posture.md](../archives/0-fork-posture.md) and [2-correctness.md](../2-correctness.md). Record new decisions there, not here.
 
 > [!NOTE]
 > Last revision: 2026-08-03 (opened after the first pass over the open issue list)

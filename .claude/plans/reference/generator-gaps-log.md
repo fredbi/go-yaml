@@ -3,7 +3,7 @@
 Five rounds of it, in date order. Each names shapes or properties the generated corpus could not reach,
 the defects that got through as a result, and what was added so the next round would not repeat it.
 
-This is the evidence behind [stream 4's](../4-test-suite-generator.md) Actions. It lives here rather than
+This is the evidence behind [stream 4's](../archives/4-test-suite-generator.md) Actions. It lives here rather than
 in the plan because it is history: the plan says what remains, this says why those items are on the list.
 
 The single lesson, if you read nothing else: **the axes nobody crossed are where the defects are, and

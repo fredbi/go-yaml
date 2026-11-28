@@ -1,7 +1,14 @@
+> [!CAUTION]
+> **Archived 2026-11-24 by Fred.** Stream 6 is complete: the lab parser shipped and its replacement oracle is in place. Its one live
+> item (nothing ties a refused document to its message) is in [stream 22](../22-open-issues.md). Do not update this document.
+
 > [!NOTE]
-> Last revision: 2026-09-07 (**the scaffolding is gone**: `internal/lab` and `internal/refparser` were
+> Last revision: 2026-11-24 (sweep: the package doc is written, `b28b83d` and `cce833ac`, so item 8 closes;
+> item 3 closed by the 2026-09-02 decision and stream 15's `Cursor` interface. Still open: item 10, since
+> `3-performance.md` still quotes `lab.ToJSONWalk`, and item 11's last row, the document-to-message mapping)
+> Previous: 2026-09-07 (**the scaffolding is gone**: `internal/lab` and `internal/refparser` were
 > deleted, so every path this plan names is historical. See item 11)
-> Previous: 2026-09-02 (moved, tested, surface cut; the re-measure is what is left)
+> Before: 2026-09-02 (moved, tested, surface cut; the re-measure is what is left)
 
 # Promoting the lab parser to `parser`
 
@@ -35,7 +42,7 @@ Call sites are few and all of one shape -- six `parser.ParseBytes` calls in `cod
 `codec/encode.go` and `internal/yamlpath/path.go`. Nothing outside the module is known to import `parser`.
 
 Three questions the promotion forces, all already recorded in
-[3-performance.md](3-performance.md) and [reference/comment-model.md](reference/comment-model.md):
+[3-performance.md](3-performance.md) and [reference/comment-model.md](../reference/comment-model.md):
 
 1. `ast.Walk` never reaches `SequenceEntryNode`, `FootComment` or `ValueHeadComments`, so `Parse == Pin +
    Walk` does not hold against it.
@@ -92,10 +99,12 @@ None of these block a full-scan `Parse`. All three shape what `Walk` may promise
    against `New(opts ...Option) *Parser` in the lab. The lab's `New` cannot fail and does not make the
    caller build a scanner. Recommendation: **take the lab's**, and keep a scanner-taking constructor only
    if something outside the module needs one.
-3. 🔍 **How much of `Walk` becomes public.** `Walk`, `Visitor`, `Step`, `Kind` and `OnComplete` are a new
-   public surface, and the three open questions above are exactly the things a visitor contract has to be
-   honest about. Options: ship `Walk` public now with the foot-comment lag documented; ship it under
-   `parser/walk` so it can move; or hold it internal for one cycle and ship only the faster `Parse`.
+3. ✅ (2026-11-24 sweep: settled by the 2026-09-02 decision above. `Walk` ships exported; `parser/walk.go` still marks it
+   experimental. Stream 15 replaced `Step` with `Cursor` in `37123a05`, and `cce833ac` documents `Parser.Walk` with two runnable
+   visitors) **How much of `Walk` becomes public.** `Walk`, `Visitor`, `Step`, `Kind` and `OnComplete` are a new public surface, and
+   the three open questions above are exactly the things a visitor contract has to be honest about. Options: ship `Walk` public now
+   with the foot-comment lag documented; ship it under `parser/walk` so it can move; or hold it internal for one cycle and ship only
+   the faster `Parse`.
 
 ### The move
 
@@ -105,7 +114,8 @@ None of these block a full-scan `Parse`. All three shape what `Walk` may promise
 6. ✅ 🏁 **Adapt the 18 test files** to the new entry points and run them against the promoted parser.
    This is the bulk of the work and the thing that makes the promotion safe.
 7. ✅ **Rewire `codec` and `internal/yamlpath`.**
-8. 📝 📚 **Write the package doc.** `parser` gains `Walk` and a tape; neither is documented for a reader
+8. ✅ 📚 (2026-11-24 sweep: `parser/doc.go` added in `b28b83d` 2026-09-11; `cce833ac doc(parser): document Parser.Walk with two
+   runnable visitors`, 2026-11-23) **Write the package doc.** `parser` gains `Walk` and a tape; neither is documented for a reader
    who has not followed this work.
 
 ### After
@@ -118,6 +128,9 @@ None of these block a full-scan `Parse`. All three shape what `Walk` may promise
    because the parser reads from the scanner and there is no constructor to stop at.
 10. 📝 ⚡ **Re-measure against the fork point** and update [3-performance.md](3-performance.md), which
    currently quotes `lab.ToJSONWalk` and `internal/lab` paths.
+   - Still open 2026-11-24: the shipped path is measured for the public docs (`e3188123`, `b4b7bd2d`, `d6a97a9e` about/fork.md
+     against `edee2f91`), but `3-performance.md` still quotes `lab.ToJSONWalk` at lines 241-285. Copy the shipped figures in and
+     drop the lab names.
 11. ⛔ **The oracle's fate: retired** (2026-09-07), reversing the 2026-09-02 decision to keep it.
     `internal/lab` and `internal/refparser` are deleted, merged after the conformance fixes so the
     delete never had to be resolved against that branch's own 143 insertions in `equivalence_test.go`. Measuring against an earlier copy of ourselves
@@ -156,10 +169,14 @@ None of these block a full-scan `Parse`. All three shape what `Walk` may promise
       - ⚠️ **What is still open is the last row**: which of the 4,967 generated refusals says what. The
         set is asserted and the mapping is not, so a change that swapped two messages between two
         documents would pass.
+        - Still open 2026-11-24: `TestTheCorpusDrawsEveryComplaint` in `internal/testintegration/yamlcorpus/refusals_test.go`
+          still compares the set `parserComplaints`; the per-document pins are the 42 `yamlbuild.Refusals()` entries, now in
+          conformance-suites (`yaml/yamlgen/yamlbuild/refusals.go`). ⚠️ The set test fails today: three complaints in
+          `parserComplaints` are not drawn by the pinned corpus `v0.0.2`; see [stream 8](8-parser-diagnostics.md) group A, item 7.
 12. ⏸ **Parked: letting a caller control the buffering.** `Pin`, `Save` and the rest are internal and the
     parser drives them; a caller chooses `Parse` (a permanent pin) or `Walk` (the tail following the
     descent) and nothing else. Exposing them -- to pin once a path search matches, say -- waits on `Walk`'s
-    contract settling. Written up in [reference/tape-control.md](reference/tape-control.md).
+    contract settling. Written up in [reference/tape-control.md](../reference/tape-control.md).
 13. ⛔ **Not now:** the next round of optimizations -- AST node recycling, the scanner's ASCII fast path,
     sizing the grouper's slices. Parked by Fred on 2026-09-02 in favour of this move.
 

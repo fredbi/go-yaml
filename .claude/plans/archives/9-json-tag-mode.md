@@ -1,5 +1,14 @@
 > [!NOTE]
-> Last revision: 2026-09-08, rebased onto master 3be983b and squashed to four commits (`20b03e5` the ast crash,
+> 📦 Archived 2026-11-26 by Fred, complete.
+>
+> Last revision: 2026-11-26 -- rulings 13 to 19: the `json` layer follows `encoding/json/v2`. Every item done and merged
+> (master `b29dc757`), the `OmitEmpty()` option included.
+>
+> Previous: 2026-11-24 (sweep against master `6046ef22`): trajectory 4 closed, since Group C landed; achievement 18
+> superseded. Five open items stay open: `,string`, `omitempty` under `WriteJSONTags`, tag-name validation,
+> `DisallowUnknownField` against a dropped name, and a `ToJSON` pointer in the options' godoc.
+>
+> Previous: 2026-09-08, rebased onto master 3be983b and squashed to four commits (`20b03e5` the ast crash,
 > `9db5193` the decode half, `a149f92` the encode half, `2abdd2f` the gates). **Every group is closed**: the
 > default mode is `go.yaml.in/yaml/v3` and the options are `encoding/json`, in both directions, held by a 35-row
 > v3 parity table and a 40-reading walk-against-tree gate rather than by prose here. Twelve rulings; the design
@@ -187,8 +196,8 @@ comes out as a nested `ina:` mapping rather than promoted.
    ours, the inline map is right on both paths, and `TestStructTagsAgreeWithYAMLV3` holds it
 3. ✅ **Build the two decode options** — closed 2026-09-08. Four modes, one field table both paths read, and
    `encoding/json`'s naming, promotion, conflict and matching rules under the option
-4. 📝 **Mirror them on the encoder** — `WriteJSONTags`, `WriteInferredNames`, so a value read under an option
-   round trips
+4. ✅ **Mirror them on the encoder** — `WriteJSONTags`, `WriteInferredNames`, so a value read under an option
+   round trips (2026-11-24 sweep: Group C, `a149f92b feat(codec): write struct fields as yaml/v3 or as encoding/json does`)
 5. ✅ **The gates** — closed 2026-09-08. Forty readings across ten shapes, four modes and two decode paths;
    `jsonname` and `encoding/json` beside them; `BenchmarkTyped` measured against master
 
@@ -229,26 +238,58 @@ comes out as a nested `ina:` mapping rather than promoted.
 3. ✅ **The four-mode matrix** — folded into the agreement gate, `2abdd2f`.
 4. ✅ **`BenchmarkTyped` re-measured** — `2abdd2f`, 2026-09-08.
 
+## Rulings, 2026-11-26 (Fred)
+
+13. **The `json` reference is `encoding/json/v2`** for the flags: Go 1.27 ships it without `GOEXPERIMENT`. v1's
+    legacy semantics (`StringifyWithLegacySemantics`) are not followed.
+14. **`,string` follows v2**: it applies to numbers and pointers to numbers only, any Go type of numeric kind.
+15. **`omitempty` under the `json` tag follows v2**, not v3.
+16. **A tag name is not validated.** ⛔ The `isValidTag` item is closed.
+17. **Strict mode follows v2** against a name the conflict rule drops.
+18. **A flag's rule follows the tag that carries it.** `json:",omitempty"` takes v2's rule, `yaml:",omitempty"` keeps
+    v3's in every mode, so the default mode stays v3 exactly.
+19. **Keys match exactly under `UseJSONTags`, as in v2.** B.6's case-insensitive fallback and `foldName` go.
+
+### Measured 2026-11-26 — `encoding/json/v2` (go1.27.3) against v1
+
+Probes in the scratchpad (`jsonv2probe`, `jsonv2probe2`).
+
+- **`,string`.** Applies to int, uint and float kinds, named ones (`type N int`) and pointers at any depth (`**int`;
+  v1 rejects that one). `json.Number` too. Decode accepts only a string holding a JSON number: `12`, `" 12"`,
+  `"0x1"` and `"null"` are rejected, `"300"` into a `uint8` is out of range, and a JSON `null` leaves the zero value.
+  Encode writes `"12"`. On any other type (bool, string, slice, map, array, struct, `any`) v2 returns
+  `invalid use of `string` tag option` whenever the field is touched, `null` and an omitted field included; an
+  absent key is fine. It does not recurse into `[]int` or `map[string]int`.
+- **`omitempty`.** v2 omits a field whose encoding is `null`, `""`, `{}` or `[]`: nil pointer, interface, slice or
+  map, an empty string, slice, map or `[0]int`, a pointer to `""`, `struct{}` and `*struct{}`, a marshaler that writes
+  `""` or `null`. It keeps `false`, `0`, `0.0`, a `time.Time` zero, a type whose `IsZero` says true, and a struct whose
+  own fields are all `omitempty` zeros (`{"a":0}`, since v2 keeps the `0`). v1 differs on every one of those.
+- **Strict mode against a dropped name.** `RejectUnknownMembers(true)` rejects `Name` when two embedded structs both
+  offer it, as v1's `DisallowUnknownFields` does. **Ours already does the same** under `UseJSONTags` with
+  `DisallowUnknownField`.
+- ⚠️ **v2 matches member names case-sensitively.** `other` does not reach `Other` (v1 matches it, and so do we, B.6).
+  v2 offers `,case:ignore` per field and `MatchCaseInsensitiveNames` per call. Ruling 19.
+
 ## Open items
 
-- 🔍 **`json:"n,string"` is not honoured.** The decoder coerces anyway, so `n: "12"` reads into an `int` — but so
-  does `n: 12`, which `encoding/json` refuses under `,string`. Parity here means refusing something we accept.
-- 🔍 **`omitempty` under `WriteJSONTags`.** Ours matches v3 (it consults `IsZeroer` and treats an all-zero struct
-  as empty; see the note at `codec/encode.go:791`), which is right for layer 1 and is *not* `encoding/json`'s rule
-  for layer 2. Not yet scoped.
-- 🔍 **A tag name is not validated.** `encoding/json` ignores a tag whose name holds characters `isValidTag`
-  refuses; we take whatever is there. v3 does not validate either, so this is layer 2's question alone.
-- 🔍 **`DisallowUnknownField` against a dropped name.** Under `encoding/json`'s rule a name no candidate wins
-  reaches no field, so the key is unknown and strict mode refuses a document `encoding/json` reads silently.
-  Right, probably — but it should be a decision, not a side effect.
-- 🔍 **Does anything belong on `ToJSON`?** `yaml.ToJSON` does not look at a Go type at all, so no — but the
-  benchmark test shows that route is what go-openapi takes today, and the options' godoc should say so.
+- ✅ **`,string` per v2** (ruling 14) -- `76ccfaad`. Decode and encode, layer 2 only. A
+  string scalar holding a JSON number reads, a plain `12` is rejected, a null goes through as for any field. On a
+  non-number the option fails a decode or encode that touches the field, except a null or nil pointer, which v2 also
+  lets through. `walkableType` sends such a struct to the tree decoder.
+- ✅ **`omitempty` per v2** (ruling 15, 18) -- `bf923fb0`. `Info.IsOmitEmptyJSON`, decided from the
+  encoded node by `encodesEmpty`; a field carrying it is not streamed. `yaml:",omitempty"` keeps v3's `isZero`.
+- ✅ **`DisallowUnknownField`'s godoc** and **`UseJSONTags` names `ToJSON`** -- `f864c4b0`.
+- ✅ **Drop the case-insensitive fallback** (ruling 19) -- `024a1ca2`. `foldName` and the folded map are gone.
+- ✅ **The `OmitEmpty()` encode option follows the tag** (Fred, 2026-11-26) -- `b29dc757`. A field with a `json` tag
+  takes v2's rule under it; others keep the option's encoding/json v1 rule. `Info.IsJSONTag` replaced `IsOmitEmptyJSON`,
+  and `Info.OmitsEmptyEncoded` picks the rule for flag and option alike.
+- ⛔ **A tag name is not validated** -- Fred, 2026-11-26 (ruling 16).
 - ⛔ **Copying v3's panic.** v3 treats a malformed struct as a caller's bug and panics through `Unmarshal`. We
   return an error; `readFields.err` is already the channel.
 - ⛔ **Importing `jsonname` from `codec`.** Ruling 11. The library keeps its single test-only `require`, and the
   dependency would point down the stack from jsonpointer into a YAML parser.
 - ⛔ **One option name for both directions.** `DecodeOption` and `EncodeOption` are `func` types in one package.
-  Making them interfaces would fix it and re-shape all twenty-five constructors — [stream 1](1-library-api.md)
+  Making them interfaces would fix it and re-shape all twenty-five constructors — [stream 1](../1-library-api.md)
   work, not this stream's.
 
 ## Achievements
@@ -317,7 +358,7 @@ comes out as a nested `ina:` mapping rather than promoted.
    - The table is not vacuous: neutering `structField`'s unsupported-flag return makes two rows go red.
    - ⚠️ **Every value in the document is a string.** A positive integer read into an `any` resolves to `uint64`
      here and to `int` in v3 — the deliberate choice that keeps an integer key apart from a string key. That is
-     a scalar question and it belongs to [stream 2](2-correctness.md), not here.
+     a scalar question and it belongs to [stream 2](../2-correctness.md), not here.
    - ⚠️ **v3.Marshal indents by four and takes no argument.** Only `Encoder.SetIndent` lines the two up, so a
      naive `Marshal`-to-`Marshal` comparison would fail on every nested shape.
 9. ✅ **`UseJSONTags` is a fallback, not a replacement** — `9db5193`, 2026-09-08. ⭐⭐
@@ -421,7 +462,9 @@ comes out as a nested `ina:` mapping rather than promoted.
       caught it. `jsonname` is the same in both releases.
     - `BenchmarkTyped` over the whole branch against master, six runs each: allocations and bytes identical to
       the sample — 92.80k and 2.963Mi — and sec/op `~ (p=0.132)`.
-18. ⏳ **The option exists and reads two of `encoding/json`'s rules** — `9db5193`, 2026-09-07, parked. ⭐
+18. ⛔ **The option exists and reads two of `encoding/json`'s rules** — `9db5193`, 2026-09-07, parked. ⭐
+   (2026-11-24 sweep: superseded by achievements 9 to 13; `TestReadingAnOpenAPISpecification` now lives in
+   `internal/benchmarks/openapi_test.go`.)
    - `json` names a field where both tags are present, and an untagged anonymous struct is promoted.
    - Reaches deep into `go-openapi/spec` — far enough to fail on `spec.StringOrArray`, a union type no tag can
      express. `TestReadingAnOpenAPISpecification` records that, and records that `UseJSONUnmarshaler` alone reads

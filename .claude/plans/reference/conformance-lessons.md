@@ -1,7 +1,9 @@
 > [!IMPORTANT]
 > **Reference, not a plan.** What the grammar work taught: what held, what we got wrong, and what we did not see coming.
 >
-> The live plan is [4-test-suite-generator.md](../4-test-suite-generator.md). Record new decisions there, not here.
+> Stream 4 is archived ([4-test-suite-generator.md](../archives/4-test-suite-generator.md)). Its generator, corpus and grammar
+> work continues in conformance-suites `.claude/plans/2-yaml-suite-move.md`; its go-yaml harnesses in
+> [stream 22](../22-open-issues.md) section 5. Record new decisions there, not here.
 
 > [!NOTE]
 > Last revision: 2026-08-23 — rewritten from what the work taught, replacing the 2026-08-04 plan

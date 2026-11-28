@@ -1,60 +1,64 @@
 > [!NOTE]
-> Last revision: 2026-09-13 (the generator's reach is closed — six axes in one round took matched buckets
-> 545 → **567**; the three registers re-measure themselves now). Previous: 2026-09-12 (`conformance-fixes`
-> closed thirteen defects and narrowed a fourteenth -- clusters A, B and C, and both entries that silently
-> restructured a document; the decoder round is parked). Streaming is still paused — read
-> [`reference/streaming-puzzle.md`](reference/streaming-puzzle.md) first when resuming.
+> 2026-11-27: stream 18 closed and archived by Fred: 1 TiB cap merged, code scanning at zero; one known gap (no scan past 2^31).
+> 2026-11-26: stream 24 archived by Fred, all done.
+> 2026-11-26: stream 4 archived by Fred; its open work moved to conformance-suites stream 2 and stream 22 section 5.
+> 2026-11-26: stream 21 archived by Fred; its "try it" links moved to stream 20.
+> 2026-11-26: stream 15 archived by Fred; its 1024-key oracle test is in stream 22 section 5.
+> 2026-11-25: stream 2 swept, nothing pending left in it. Stream 10 archived by Fred; its ledger work opens stream 24, its other leftovers join stream 22 section 4.
+> Last revision: 2026-11-24 -- **sweep of every stream against master `6046ef22`.** Each plan now carries a dated note on
+> every item that was open: closed with its commit, moved to `go-openapi/conformance-suites`, or still open with the evidence.
+> Four new streams (18 to 21) are drafted from Fred's next list. Re-swept the same day against `a545f783`, after
+> `fix/extended-corpus` merged: 208 fixed, nothing else moved. Master is 109 commits ahead of origin, not pushed.
+> Previous: 2026-09-18 -- Fred accepted the five AST examples, closing the fourth of stream 15's six areas.
 
-> 🔥 **Found 2026-09-08, unfixed and live:** `ast.Renderer` amplifies **1757x** on a nested document --
-> 1.6 MB of YAML the parser accepts renders in 0.98 s and allocates 2.9 GB, because every parent joins its
-> children and each byte is copied once per level. `File.String`, `Node.String`, `MarshalYAML` and `%v` on a
-> node all reach it. The fix changes no output -- see [stream 12](12-ast-transform.md) action 1.
+> ✅ **The 1757x renderer amplification is fixed**, since `afcd8843` (2026-09-09). Re-timed 2026-11-24: 1.6 MB nested 1280 deep
+> renders in 6.1 ms and allocates 2.8 MB (1.7x its size). No test guards the bound.
 
-> 📌 **Next.** The **decoder rework** is the large piece: 2400 lines in `codec/decode.go`, unclear options,
-> reflection wanting panic guards, and the whole of what is left performance-wise. Three quirks are still
-> queued and none is large: `-0x1F` resolving to a string
-> ([stream 3](3-performance.md)), `scanner.InvalidTokenError` living outside the `errors` package, and
-> `Marshal(v interface{})` rather than `any` (both [stream 1](1-library-api.md)).
->
-> One thing found on 2026-09-07 and not fixed: `DecodeFromNode` with `ReferenceFiles` now needs the caller
-> to pass `parser.WithAnchors` to their own parse, since the parser refuses an alias naming no anchor. The
-> decoder holds those anchors and does not publish them. Worth revisiting in the decoder rework — see the
-> test in `decode_test.go`.
->
-> [Stream 9](9-json-tag-mode.md) opened 2026-09-07 and runs on `feat/json-tags`. It settles what a struct tag
-> means, and the `yaml` half is the part that matters: the default mode departed from `go.yaml.in/yaml/v3` in
-> seven measured places, five of them silent guesses where v3 refuses the type. All seven are closed, and
-> `TestStructTagsAgreeWithYAMLV3` holds them closed against v3 itself.
+> ⚠️ **Two `internal/testintegration/yamlcorpus` tests fail on master**: `TestTheCorpusCopyIsTheEmbeddedOne` and
+> `TestTheCorpusDrawsEveryComplaint`. `internal/testintegration` pins conformance-suites `v0.0.2`, tagged at `336d300` before
+> `5f8349b` grew the corpus (1,079,021 bytes there against our 1,602,709). Fix: a conformance-suites release, then a re-baseline.
 
-# go-yaml — the plans
+> ⚠️ **Filed 2026-11-24 from the sweep: defects 207 to 210, 208 fixed the same day by `934f32db`** ([stream 2](2-correctness.md)) -- the `codec.Marshal` panic on a
+> `nil` key in a `map[any]any`, and the three `TestDefect*` pins that carried no number. Every open item the sweep left is
+> collected and ranked in [stream 22](22-open-issues.md).
 
-Thirteen streams. Each has one plan document, and each of those carries its own progress and its own list of
-what is known but not addressed. Nothing else goes in them: durable how-it-works material and measurement
-records live in [`reference/`](reference/), superseded plans in [`archives/`](archives/).
+> 📌 **Next, in Fred's order:** [19](19-reader-input.md)
+> `io.Reader` input, [20](20-playground.md) a browser playground, [21](archives/21-yaml-background-docs.md) YAML background and a bestiary.
+> Each opens on one call for Fred.
 
-| stream | document | where it stands |
+# go-yaml -- the plans
+
+Twenty-five streams (0 to 24), fifteen of them (0, 3, 4, 6, 7, 10, 11, 13, 14, 15, 16, 17, 18, 21 and 24) archived. Each has one plan document, and each of those carries its own progress and its own list of what is known but
+not addressed. Durable how-it-works material and measurement records live in [`reference/`](reference/), superseded plans in
+[`archives/`](archives/).
+
+| stream | document | where it stands (2026-11-24) |
 |---|---|---|
-| 0. Fork posture | [`0-fork-posture.md`](0-fork-posture.md) | ✅ settled — hard fork, no way back |
-| 1. A low-level YAML library | [`1-library-api.md`](1-library-api.md) | ⏳ surface cut; the parser owns anchors (2026-09-07); the progressive AST is the open design, and `ToJSONTokens` is named |
-| 2. 100% correctness | [`2-correctness.md`](2-correctness.md) | ✅ re-measured 2026-09-15: decoder **370/370 scoreable**, `ToJSON` and `ToJSONTokens` 271/274 on the same three declared departures, oracle 393/393, renderer and round trip 308/308; **108 closed, none open**. Five items are still open and none is a numbered defect: UTF-16, a version option on `codec.Decoder`, a collection key alone in flow, an unmeasured `Value`-kind departure, and two questions for Fred. The stream document was cut from 1,239 lines to 187 on 2026-09-15 — the trajectory, the actions, the rulings, the status narrative, the decoder sweep, the settled list and the achievements all moved to [`archives/correctness-closed.md`](archives/correctness-closed.md) |
-| 3. Performance, memory, streaming | [`3-performance.md`](3-performance.md) | ⏳ scanner and parser rounds closed (2026-09-04, 2026-09-05); `ToJSON` amplification 89.2x → 1.49x; anchor table priced 2026-09-07; **the decoder is the whole of what is left** |
-| 4. Test suite generator & oracle | [`4-test-suite-generator.md`](4-test-suite-generator.md) | ⏳ 605/605 buckets, **579 matched**, 21,843 cases; **the generator's reach is closed** — timestamps, byte strings, escapes, byte order marks and multi-document streams were the last axes. What is left is the properties |
-| 5. Ecosystem adoption | [`5-adoption.md`](5-adoption.md) | ⏳ four consumers named; `yaml-lexer` reuses `ToJSON`; **no release gate — free rein on the API**. The **doc site** opened 2026-09-08 on `doc-site` — scaffolding repaired, twenty-six pages outlined, and the outlines are an API review |
-| 7. Grouper as a state machine | [`7-grouper-state-machine.md`](7-grouper-state-machine.md) | ✅ built — `parser/grouping.go`; one revisit scheduled, with flow grouping |
-| 6. Promoting the lab parser | [`6-parser-promotion.md`](6-parser-promotion.md) | ⏳ opened 2026-09-02 — the lab ships; the parity oracle is what needs replacing |
-| 8. Parser diagnostics | [`8-parser-diagnostics.md`](8-parser-diagnostics.md) | ⏳ opened 2026-09-10 — 68 of the parser's 79 error messages are reachable; **27 have no path**, and some look dead rather than untested |
-| 9. What a struct tag means | [`9-json-tag-mode.md`](9-json-tag-mode.md) | ⏳ opened 2026-09-07 on `feat/json-tags` — two references, **v3 for `yaml` and `encoding/json` for `json`**; three naming layers behind two booleans. **Group A closed 2026-09-08** — the default mode is v3, held by a 35-row parity table. ✅ **all four groups closed 2026-09-08** — both directions are v3 by default and `encoding/json` under the options, held by a 35-row v3 parity table and a 40-reading walk/tree gate |
-| 10. Quality rounds | [`10-quality-rounds.md`](10-quality-rounds.md) | ⏳ opened 2026-09-08 on `quality/scanner-doc` — doc scrub, code shape and redundant work over one package at a time, `internal/scanner` first; and the eight scattered ledgers move into `internal/ledgers/` |
-| 11. JSON tokens | [`11-json-tokens.md`](11-json-tokens.md) | ✅ **every step and every action closed; the last landed 2026-09-15** — `ToJSON` is twelve lines over `ToJSONTokens`, one emitter and two sinks, scoring 271/274 on the suite exactly as `ToJSON` does. `ToJSONTokens` ships, `yaml-lexer` is ported off goccy (-1,054 lines, block style **-38% time / -72% memory / -92% allocations**, Kubernetes spec **-22% / -55% / -66%**), and streaming is punted. Opened on `feat/json-token` — `ToJSONTokens` plus a state machine, in `codec`; the endgame is porting `yaml-lexer` off goccy and benchmarking it in `core`'s own lexer harness |
-| 12. Rendering a document as it was written | [`12-ast-transform.md`](12-ast-transform.md) | ⏳ opened 2026-09-08 on `feat/ast-transform`. **The objective changed on 2026-09-08**: the AST should reproduce a document it parsed, and `transform`/`colorize` (both built, gate green over 12,588 documents) are clients rather than the point. Measured: **11.3% verbatim**, **131 documents render to a different document** and no test sees them, and the composing renderer amplifies **1757x** at depth 1280 — a live DoS. The design is settled: one `Render`, relative placement, a `uint8` flags byte on the token. Nothing built yet |
-| 13. Key identity | [`13-key-identity.md`](13-key-identity.md) | ⏳ drafted 2026-09-11 after the negative-zero fix; 115 landed. Several readers each carry their own rule for *are these two keys one key?* — the parser compares canonical names, the decoder and the merge override compare Go values with `==`, `MapSlice` has `sameMapKey`, the three `!!omap` checks compare three different things, and the encoder compares nothing. One identity, two constructors |
-| 14. What one reading costs `ToJSON` | [`14-json-token-cost.md`](14-json-token-cost.md) | 📝 opened 2026-09-15 — `ToJSON` is 5.9% slower and 17.7% heavier in allocations than the walk-based writer it replaced, the price of one reading for both converters. `jsonTokener.step` keeps the `Path` and `Depth` frames `ToJSON` never reads and is **2.4% of the whole run** on its own. Measured, not yet acted on |
-
-> 📌 **Decided 2026-08-27 — verbatim YAML is no longer out of scope.** The 2026-08-02 ruling was scoped
-> against `core/json/lexers/yaml-lexer` and taken before the fork; the AST's accuracy has since made
-> reconstruction realistic. It is a **prospect, not scheduled work** — but it constrains two decisions today:
-> [stream 3](3-performance.md) must keep `Origin` a slice of the source, and
-> [stream 2](2-correctness.md)'s 101 offset misses are on the path rather than beside it.
+| 0. Fork posture | [`archives/0-fork-posture.md`](archives/0-fork-posture.md) | 📦 archived 2026-11-24 by Fred -- hard fork, upstream issues no longer tracked |
+| 1. A low-level YAML library | [`1-library-api.md`](1-library-api.md) | ⏳ Fred 2026-11-24 closed the comment model and the `codec` survey. #659 re-measured: half fixed, `ReadNode` drops comments. Open: the `ast` survey (328 entries), the `ast.Visitor` comment promising `Visit(nil)`, `FromJSON` at ~128 bytes per input byte, building a document programmatically. `io.Reader` moves to stream 19 |
+| 2. 100% correctness | [`2-correctness.md`](2-correctness.md) | ✅ swept 2026-11-25: table and open list empty, figures re-measured (393/393 parser, 371/371 decoder, `ToJSON` 272 agree + 2 settled on purpose); the old status and filing narrative archived; the parked repeat-unwinding question lives in stream 22 (2.6). 218 (float to integer) and 219 (marker on a block scalar's first line) filed and fixed 2026-11-27. Next id 220 |
+| 3. Performance, memory, streaming | [`archives/3-performance.md`](archives/3-performance.md) | 📦 archived 2026-11-24 by Fred. Small open items in stream 22; a full benchmark re-measure against `b4b7bd2d` is stream 22 action 1.7 |
+| 4. Test suite generator & oracle | [`archives/4-test-suite-generator.md`](archives/4-test-suite-generator.md) | 📦 archived 2026-11-26 by Fred. Its artifact, generator and grammar items moved to conformance-suites `.claude/plans/2-yaml-suite-move.md`; its harness items (fuzz targets, visitor and JSON properties, `fuzzseeds`, `metrics.yaml`) are stream 22 section 5 |
+| 5. Ecosystem adoption | [`5-adoption.md`](5-adoption.md) | ⏳ the doc site is on master, every page written, 16 recipes. **No consumer has switched**: core's yaml-lexer port waits on `feat/yaml-lexer-go-yaml`, swag, codescan and runtime use yaml/v3. No release. Fred's calls open: `json` tags ignored by default, plain `<<` from `Marshal`, `Strict()` an alias |
+| 6. Promoting the lab parser | [`archives/6-parser-promotion.md`](archives/6-parser-promotion.md) | 📦 archived 2026-11-24 by Fred, complete |
+| 7. Grouper as a state machine | [`archives/7-grouper-state-machine.md`](archives/7-grouper-state-machine.md) | 📦 archived 2026-11-24 by Fred, complete |
+| 8. Parser diagnostics | [`archives/8-parser-diagnostics.md`](archives/8-parser-diagnostics.md) | 📦 archived 2026-11-26 by Fred, complete: 70 templates, 9 unreached (ceiling 9, five left unreached by Fred's call), every message reworded and reviewed ([wording appendix](archives/8-parser-diagnostics-wording.md)), nine defects fixed on the way, conformance-suites v0.0.4 (`fd6a49c2`) |
+| 9. What a struct tag means | [`archives/9-json-tag-mode.md`](archives/9-json-tag-mode.md) | 📦 archived 2026-11-26 by Fred, complete: the `yaml` layer is go.yaml.in/yaml/v3, the `json` layer encoding/json/v2 (`,string`, `omitempty`, exact key match, `OmitEmpty()` following the tag), master `b29dc757` |
+| 10. Quality rounds | [`archives/10-quality-rounds.md`](archives/10-quality-rounds.md) | 📦 archived 2026-11-25 by Fred, mostly done: scanner, `token`, `expressions`, `transform`, `yamlpath`, `ast` rounds, `parser/internal`, the redundant-work pass (a quadratic flow-mapping copy fixed), SWAR closed. Ledgers moved to stream 24; the other leftovers to stream 22 section 4 |
+| 11. JSON tokens | [`archives/11-json-tokens.md`](archives/11-json-tokens.md) | 📦 archived 2026-11-24 by Fred, complete; leftovers in stream 22 |
+| 12. Rendering a document as it was written | [`12-ast-transform.md`](12-ast-transform.md) | ⏳ built: `VerbatimFile`, `transform`, `colorize`, the flow `,` (`6046ef22`). Open: verbatim as the default for `File.String`. Closed 2026-11-27: a foreign token returns `ErrNotInSource` (defect 220), `? []: x` holds its `?` (`87040d3d`), `transform`'s `labelParts` kept as is |
+| 13. Key identity | [`archives/13-key-identity.md`](archives/13-key-identity.md) | 📦 archived 2026-11-24 by Fred, complete; leftovers in stream 22 |
+| 14. What one reading costs `ToJSON` | [`archives/14-json-token-cost.md`](archives/14-json-token-cost.md) | 📦 archived 2026-11-24 by Fred -- finished: +9.46% against `25554c9` stands, still 1.57x faster than the yaml/v3 route; every open idea ⛔ |
+| 15. The second round | [`archives/15-second-round.md`](archives/15-second-round.md) | 📦 archived 2026-11-26 by Fred, all six areas closed. Its oracle test at the 1024-character key bound moved to stream 22 section 5 |
+| 16. The conformance suite moves out | [`archives/16-conformance-split.md`](archives/16-conformance-split.md) | 📦 archived 2026-11-24 by Fred -- goal met; its items belong to conformance-suites, the corpus release is stream 22 action 1.2 |
+| 17. The typed walk becomes the decoder | [`archives/17-typed-decoder.md`](archives/17-typed-decoder.md) | 📦 archived 2026-11-24 by Fred, complete; leftovers in stream 22 |
+| 18. The 2 GiB cap and CodeQL conversions | [`archives/18-offset-width.md`](archives/18-offset-width.md) | 📦 archived 2026-11-27 by Fred: 1 TiB cap (packed 40/24 bits, 56 B a token), no time cost (PGO-checked), +1.2% B/op on parse, accepted. Code scanning at zero; one alert pair was a real bug, fixed as stream 2 defect 218. Known gap: no scan past 2^31 |
+| 19. Reading from an `io.Reader` | [`19-reader-input.md`](19-reader-input.md) | 📝 drafted. Call: bounded memory on one large document, or one document at a time from a long stream (cheaper, first) |
+| 20. A playground on the doc site | [`20-playground.md`](20-playground.md) | 📝 drafted. Opens on a yaegi spike: generic functions, range-over-func and Go 1.26 are open yaegi issues. Fallback: a compiled WASM module with YAML and options as input |
+| 21. YAML background and a bestiary | [`archives/21-yaml-background-docs.md`](archives/21-yaml-background-docs.md) | 📦 archived 2026-11-26 by Fred, complete: tutorial (5 pages), bestiary (42 entries), posture page, yaml-versions on tested Examples. Its "try it" links moved to stream 20 |
+| 22. Follow-up of open issues | [`22-open-issues.md`](22-open-issues.md) | 📝 opened 2026-11-24; trimmed 2026-11-28 to what is open, parked (⏸️) or won't do (⛔): Fred's calls, small items, quality and test leftovers, the `Marshal` design's last step. Closed items in [`archives/22-open-issues-closed.md`](archives/22-open-issues-closed.md) |
+| 23. A json module, with an internal pivot | [`23-json-module.md`](23-json-module.md) | ⛔ parked 2026-11-25 -- option B: move the JSON features to `go-yaml/json` so the root module drops core/json; Fred chose option A first |
+| 24. The ledgers | [`archives/24-ledgers.md`](archives/24-ledgers.md) | 📦 archived 2026-11-26 by Fred (master `695efbfb`): 11 ledgers on `Compare` or `CompareNames`, all under `internal/ledgers` but `walkStreamHoldOuts`; only the defect count fails a ledger; 2,192 corpus seeds unskipped in two `codec` tests. The `yamlgen` registers stay as they are |
 
 ## How these documents are meant to work
 
@@ -99,6 +103,12 @@ Superseded plans, kept because their reasoning is sometimes still worth reading:
 [`api-surface.md`](archives/api-surface.md), [`coverage-guided-corpus.md`](archives/coverage-guided-corpus.md),
 [`json-grammar-spike.md`](archives/json-grammar-spike.md),
 [`merge-grammar-branch.md`](archives/merge-grammar-branch.md).
+
+[`0-fork-posture.md`](archives/0-fork-posture.md), [`3-performance.md`](archives/3-performance.md),
+[`6-parser-promotion.md`](archives/6-parser-promotion.md) [`7-grouper-state-machine.md`](archives/7-grouper-state-machine.md),
+[`11-json-tokens.md`](archives/11-json-tokens.md), [`13-key-identity.md`](archives/13-key-identity.md), [`14-json-token-cost.md`](archives/14-json-token-cost.md),
+[`16-conformance-split.md`](archives/16-conformance-split.md) and [`17-typed-decoder.md`](archives/17-typed-decoder.md) were archived
+2026-11-24 as finished streams.
 
 [`correctness-closed.md`](archives/correctness-closed.md) is not a superseded plan but the closed half of
 stream 2, split out on 2026-09-10 when the stream document reached 200 KB and emptied into on 2026-09-15

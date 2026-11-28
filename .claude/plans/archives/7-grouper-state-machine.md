@@ -1,6 +1,13 @@
+> [!CAUTION]
+> **Archived 2026-11-24 by Fred.** Stream 7 is complete: the grouper is a state machine in `parser/group/grouping.go`, and the one
+> scheduled revisit landed in `e28792c2`. Nothing is open. Do not update this document.
+
 > [!NOTE]
-> Last revision: 2026-09-06 (**closed — built**; one revisit is scheduled, with flow grouping)
-> Previous revision: 2026-09-03 (opened; nesting measured at 1, and only because deeper is refused)
+> Last revision: 2026-11-24 (sweep: the one scheduled revisit landed. `e28792c2` releases a flow collection
+> that cannot be a mapping key, so action 2 and the flow-grouping note close. Actions 1, 3 and 4 were
+> overtaken by the 2026-09-06 build and are marked so. Nothing in this stream is open)
+> Previous revision: 2026-09-06 (**closed — built**; one revisit is scheduled, with flow grouping)
+> Before: 2026-09-03 (opened; nesting measured at 1, and only because deeper is refused)
 
 # Reforming the grouper into a state machine
 
@@ -53,8 +60,8 @@ machine has to answer: a stack of frames, one per depth, rather than a field per
 Not time -- it barely shows. It costs the ability to ask:
 
 - `Origin` cannot leave `token.Token` while the parser has no way to ask the scanner for a token's bytes,
-  which is [origin-consumers.md](reference/origin-consumers.md) and blocks
-  [token-abi.md](reference/token-abi.md).
+  which is [origin-consumers.md](../reference/origin-consumers.md) and blocks
+  [token-abi.md](../reference/token-abi.md).
 - A folded block scalar needs its source text and can only get it through a side table filled in
   `reader.fill`, because that is the one place holding both the token and the scanner.
 - `reader.fill` returned a generic refusal before consulting `Scanner.Err`, losing the reason for six
@@ -76,7 +83,7 @@ explicit key it was given.
 
 `internal/refparser` refused them too when it was measured, so this is inherited rather than introduced;
 that copy was deleted on 2026-09-07, so the claim is a record and not something to re-run. A mapping may be a key
-in YAML 1.2, so these documents are legal. Filed in [2-correctness.md](2-correctness.md) action 1, which
+in YAML 1.2, so these documents are legal. Filed in [2-correctness.md](../2-correctness.md) action 1, which
 already holds the neighbouring refusals -- an explicit key whose node begins on the next line, and the
 empty-node cases -- but did not have this one.
 
@@ -108,7 +115,9 @@ allocate per entry.
 
 ## Actions
 
-1. 📝 🔍 **Write the state model down**, with the transition table above as its skeleton, and settle:
+1. ⛔ (2026-11-24 sweep: overtaken by the build. `parser/group/grouping.go` holds the machine and its comment holds the visit
+   count; no separate model doc was written) **Write the state model down**, with the transition table above as its skeleton, and
+   settle:
    - how nesting is held -- an explicit stack rather than recursion, ✅ ruled 2026-09-03. Bounded, and
      what a frame owns is four slices, not a pointer;
    - what a state may ask the scanner, and when;
@@ -126,14 +135,17 @@ allocate per entry.
    holds 60,001 tokens and allocates 235 chunks recycling none. A state machine does not fix that on its
    own -- but a collection written as a *value* cannot be a key, and a machine that knows which it is
    reading could release at the ':'. Measure before and after.
-3. ⚠️ 🏁 **The gate this action rested on is gone, and its replacement is a tenth the width.**
-   `TestLabParserMatchesProduction` compared the parser against `internal/refparser` over 18,554 cases;
-   both packages were deleted on 2026-09-07 (`9f1c15a`), once the conformance fixes were in.
-   `parser.TestTheWalkHandsOverTheSameTree` replaces it (`bb89e09`, on `conformance-3`): it hashes what a
-   walk hands a visitor -- node type, the step's depth, index and key, line and column, byte span, value --
-   and pins the digest over 417 documents, 323 walked and 94 refused. The generated corpus cannot be in it,
-   because regenerating reshuffles all 14,000 seeds and the digest would move for reasons that are not the
-   parser's; so its sources are the YAML Test Suite and the synthetic generators in `internal/corpus`.
+   - ✅ (2026-11-24 sweep: done in `e28792c2 perf(parser): release a flow collection that cannot be a mapping key`, 2026-09-15,
+     under [stream 15](15-second-round.md). `keyWindow.keepFrom` skips an opener whose `canKey` is false; `flow_wide` holds 2 tokens
+     instead of more than 50,000, per stream 15)
+3. ⛔ 🏁 (2026-11-24 sweep: moot. The grouper rewrite shipped on 2026-09-06, before this decision was taken, and the 417-document
+   digest in `parser/walkdigest_test.go` stayed its tree gate) **The gate this action rested on is gone, and its replacement is a
+   tenth the width.** `TestLabParserMatchesProduction` compared the parser against `internal/refparser` over 18,554 cases; both
+   packages were deleted on 2026-09-07 (`9f1c15a`), once the conformance fixes were in. `parser.TestTheWalkHandsOverTheSameTree`
+   replaces it (`bb89e09`, on `conformance-3`): it hashes what a walk hands a visitor -- node type, the step's depth, index and key,
+   line and column, byte span, value -- and pins the digest over 417 documents, 323 walked and 94 refused. The generated corpus
+   cannot be in it, because regenerating reshuffles all 14,000 seeds and the digest would move for reasons that are not the parser's;
+   so its sources are the YAML Test Suite and the synthetic generators in `internal/corpus`.
 
    **Measured reach, 2026-09-07.** Deterministic over three runs. It bites on a wide change: reverting
    `parser/token.go` to `28f926d^` -- the 7.4.2 fix that decides which node a `:` keys on -- fails the
@@ -172,9 +184,10 @@ allocate per entry.
      grouper, and what to do about per-document error wording — the complaint *set* is asserted over
      4,967 generated refusals, the mapping of document to message is not. Both are judgement calls this
      stream should make rather than inherit.
-4. 📝 ⚡ **Re-measure after each pass ports.** The 6.8% is a visit count, not a timing. Whether it shows in
-   wall-clock is unknown: the passes are simple loops over a slice already in cache, and the token packing
-   taught us that a large-looking saving can measure at nothing.
+4. ⛔ ⚡ (2026-11-24 sweep: not done pass by pass. Fred ruled the justification architectural on 2026-09-03, and `50a2da5d` counts
+   the key window's work in place of a timing) **Re-measure after each pass ports.** The 6.8% is a visit count, not a timing. Whether
+   it shows in wall-clock is unknown: the passes are simple loops over a slice already in cache, and the token packing taught us that
+   a large-looking saving can measure at nothing.
 
 ## Achievements
 
@@ -185,14 +198,15 @@ test rather than a copy, and a stage holding one keeps it until the token that s
 count this replaced is written into the file's own comment -- **4,318,536 visits for the 539,817 tokens of
 the workloads, only 46.2% of them meaning anything to any pass.**
 
-📝 **One revisit is scheduled, and only one: flow grouping.** Action 2's second half is still open -- a flow
+✅ (2026-11-24 sweep: landed as `e28792c2`, 2026-09-15; see action 2) **One revisit is scheduled, and only
+one: flow grouping.** Action 2's second half is still open -- a flow
 collection is reported as a single group, so `keyWindow.keepFrom` reaches back to the start of any flow
 collection still open, `flow_wide` holds 60,001 tokens and recycles none of its 235 chunks, and a
 JSON-shaped document amplifies 59.85x against a block document's 1.49x. The machine does not fix that on
 its own, but it is what makes the fix expressible: **a collection written as a value cannot be a key, and a
 machine that knows which it is reading can release at the ':'**. That work is item 0 of
 [stream 3](3-performance.md)'s AST-window list, and it goes with `FromJSON`
-([stream 1](1-library-api.md), action 5).
+([stream 1](../1-library-api.md), action 5).
 
 What was settled before the build:
 

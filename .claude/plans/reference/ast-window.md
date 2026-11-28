@@ -4,7 +4,7 @@
 # Windowing the AST
 
 Reference for the parser round opened 2026-09-05. The actions live in
-[3-performance.md](../3-performance.md); this holds the measurements and the two design questions
+[3-performance.md](../archives/3-performance.md); this holds the measurements and the two design questions
 that were settled getting there.
 
 ## What the walk already does

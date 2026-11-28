@@ -1,5 +1,5 @@
 > [!NOTE]
-> Parked 2026-09-03, behind the escaping decision. Opened from [3-performance.md](../3-performance.md).
+> Parked 2026-09-03, behind the escaping decision. Opened from [3-performance.md](../archives/3-performance.md).
 
 # Getting token.Token under the register ABI
 

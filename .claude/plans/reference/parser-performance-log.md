@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **Reference, not a plan.** The measured record of the allocation work: every pass, the commit tables, the profiles, the tokenizer redesign, the 2026-08-25 defect wrap-up, and what was tried and reverted.
 >
-> The live plan is [3-performance.md](../3-performance.md). Record new decisions there, not here.
+> The live plan is [3-performance.md](../archives/3-performance.md). Record new decisions there, not here.
 
 > [!NOTE]
 > Last revision: 2026-08-25 (twelfth pass: the token is 56 bytes; the chain is gone)

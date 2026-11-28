@@ -1,7 +1,9 @@
 > [!IMPORTANT]
 > **Reference, not a plan.** The corpus findings, the libfyaml triage that overturned most of an earlier one, and the parser defects it turned up.
 >
-> The live plan is [4-test-suite-generator.md](../4-test-suite-generator.md) and [2-correctness.md](../2-correctness.md). Record new decisions there, not here.
+> Stream 4 is archived ([4-test-suite-generator.md](../archives/4-test-suite-generator.md)). Its generator, corpus and grammar
+> work continues in conformance-suites `.claude/plans/2-yaml-suite-move.md`; its go-yaml harnesses in
+> [stream 22](../22-open-issues.md) section 5. Defects go to [2-correctness.md](../2-correctness.md). Record new decisions there, not here.
 
 > [!NOTE]
 > Last revision: 2026-08-07

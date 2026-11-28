@@ -2,7 +2,7 @@
 > **A design to agree on before any of it is built.** Fred's proposal of 2026-08-30, the parts of it
 > already settled by measurement, and the four questions still open.
 >
-> The live plan is [3-performance.md](../3-performance.md). Background: [streaming-puzzle.md](streaming-puzzle.md).
+> The live plan is [3-performance.md](../archives/3-performance.md). Background: [streaming-puzzle.md](streaming-puzzle.md).
 
 > [!NOTE]
 > Last revision: 2026-08-30
