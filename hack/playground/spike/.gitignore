@@ -1,0 +1,3 @@
+*.wasm
+*.wasm.gz
+web/wasm_exec.js

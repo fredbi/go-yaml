@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>yaegi spike</title>
+<pre id="log"></pre>
+<script src="wasm_exec.js"></script>
+<script>
+const log = (s) => { document.getElementById("log").textContent += s + "\n"; fetch("/r/" + encodeURIComponent(s)); };
+const origLog = console.log;
+console.log = (...a) => { origLog(...a); log(a.join(" ")); };
+(async () => {
+  for (const name of ["startup-trim.wasm", "nointerp.wasm"]) {
+    const t0 = performance.now();
+    const go = new Go();
+    let out = "";
+    const dec = new TextDecoder();
+    // capture fd 1 and 2 writes from the Go side
+    const fsw = globalThis.fs.writeSync;
+    globalThis.fs.writeSync = (fd, buf) => { out += dec.decode(buf); return buf.length; };
+    const { instance } = await WebAssembly.instantiateStreaming(fetch(name), go.importObject);
+    const t1 = performance.now();
+    const done = go.run(instance);
+    if (name === "nointerp.wasm") {
+      await new Promise((r) => setTimeout(r, 0));
+      out += JSON.stringify(globalThis.goyaml.toJSON("a: [1, 2]\nb: {c: true}\n"));
+    } else {
+      await done;
+    }
+    const t2 = performance.now();
+    globalThis.fs.writeSync = fsw;
+    log(`${name}: fetch+compile ${(t1 - t0).toFixed(0)} ms, run ${(t2 - t1).toFixed(0)} ms\n  ${out.trim().replace(/\n/g, "\n  ")}`);
+  }
+  log("DONE");
+})().catch((e) => log("ERROR " + e));
+</script>
