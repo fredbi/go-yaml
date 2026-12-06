@@ -56,7 +56,7 @@ Structural, and each one changes something a caller can see:
 
 1. **A bloated root-level API with an unsound dependency layout.** `Path` sat at the root, which forced the
    encoder to hold a `*Path` and made the package graph circular in spirit if not in the compiler's view.
-   The root went from **133 exported entries to 4**. See [stream 1](../1-library-api.md).
+   The root went from **133 exported entries to 4**. See [stream 1](1-library-api.md).
 2. **Comment manipulation injected at the root.** `CommentMap` and the comment types belong to the AST; they
    were wired into the top-level API instead. See [`reference/comment-model.md`](../reference/comment-model.md).
 3. **The parser materializes the whole document.** Large memory churn, and unfit for streaming — the AST cost

@@ -1,6 +1,6 @@
 > [!NOTE]
 > Archived 2026-11-26 by Fred, complete. The "try it" links on the tutorial and bestiary snippets moved to
-> [stream 20](../20-playground.md) trajectory 5.
+> [stream 20](20-playground.md) trajectory 5.
 > Last revision: 2026-11-25 -- done and merged. `doc/yaml-tutorial` rebased onto master and fast-forwarded (Fred), tip
 > `b8ebf580`; `fix/binary-whitespace` merged too (`1d7b73c3`, defect 212). Both branches and worktrees removed. Every SHA
 > here is on master. Left: the "try it" links, waiting on stream 20.
@@ -36,7 +36,7 @@ Open issues found by the 2026-11-24 sweep that are not about this stream live in
 3. ✅ 📚 **The tutorial pages**: primer, basic, intermediate (expert quiz), advanced (guru quiz), the bestiary (impossible
    level), more (KYAML, YAMLStar, YAMLScript).
 4. ✅ 📚 **The posture page**, with the yaml-versions page brought in line with it.
-5. 📝 🎨 Once [stream 20](../20-playground.md) ships, a "try it" link on each snippet.
+5. 📝 🎨 Once [stream 20](20-playground.md) ships, a "try it" link on each snippet.
 
 ## Actions
 

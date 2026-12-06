@@ -31,7 +31,7 @@ Three things, in this order:
    a **bound the document sets, below its own size**: the largest line, the largest flow element. A caller
    asking for a whole `ast.File` still gets a whole document's worth, and should — the AST records where
    every construct was written, which is the point of it. The bound belongs to the progressively revealed
-   API in [stream 1](../1-library-api.md); this stream bounds the **traffic** underneath it.
+   API in [stream 1](1-library-api.md); this stream bounds the **traffic** underneath it.
 2. **Minimal GC pressure and internal churn** — memory shuffled around during processing and eventually not
    retained is as much of a problem as memory retained.
 3. **CPU-bound optimization, last.** Only once the memory traffic noise is down does profiling point
@@ -739,7 +739,7 @@ What is left holding tokens behind the head: the level's accumulated children (`
    ⚠️ **Recycling across parses is not the goal either** (Fred, 2026-08-27). A `sync.Pool` of slabs lowers
    the garbage rate for a process parsing many documents and does nothing for the peak, which is what
    "memory-bounded" means here. The reclaim unit that matters is **a node the caller has consumed**, not a
-   document and not a parse — see the progressively revealed AST in [stream 1](../1-library-api.md).
+   document and not a parse — see the progressively revealed AST in [stream 1](1-library-api.md).
 
    ⛔ **First increment done in the lab, 2026-08-27: `groupMapKeyValues` removed.** (2026-11-24 sweep: never backported; `9f1c15ad`
    removed `internal/lab`, and the grouper still builds `group.TokenGroupMapKeyValue`)
@@ -803,7 +803,7 @@ What is left holding tokens behind the head: the level's accumulated children (`
    replaced the whole-document slice)
    A ring needs the parser
    consuming as the grouper produces, which is the progressively revealed AST in
-   [stream 1](../1-library-api.md). So the ring is not an alternative to that design — it is that design's
+   [stream 1](1-library-api.md). So the ring is not an alternative to that design — it is that design's
    allocation strategy.
 
    ### The lab decoder, and the floor it found (2026-08-27)
@@ -1526,7 +1526,7 @@ Measurements, the layer attribution and the two settled design questions are in
    Two constraints it would impose, worth keeping written down: comments must stay off the tree view,
    since `parseFootComment` writes out of sequence; and the parser must not substitute aliases, since
    no contiguous range can put one subtree in two places.
-   Two API items wait on this one, both parked in [stream 1](../1-library-api.md)'s open items on
+   Two API items wait on this one, both parked in [stream 1](1-library-api.md)'s open items on
    2026-09-05: a `TagNode.Reserved()` and a text accessor for a tagged scalar, which today live as
    `taggedText` unexported in `codec/tojson.go`. Decide them when the redesign opens the types rather
    than exporting methods it would move.
@@ -1705,7 +1705,7 @@ Estimate: ~5 MB and ~70000 allocations, against v3's 15.86 MB and 335022.
    return `*MapNodeIter` and `*ArrayNodeIter`, so each is one heap allocation per collection: 19662
    per citm_catalog, 18% of what the struct path still allocates. Returning them by value is a
    one-line change in `ast` and a breaking one -- both are exported. Decide it with
-   [stream 1](../1-library-api.md).
+   [stream 1](1-library-api.md).
 
 4. 📝 ⚡ **Box `[]any` and int64 in bulk on the `any` path.** (2026-11-24 sweep: still open: `codecutils.Arena.Box` boxes strings
    only, and `token.ParseInteger` still returns `any`)
@@ -1934,7 +1934,7 @@ blocking; it is what a scanner nobody is racing deserves before it settles.
   change reads zero on the whole corpus. It also cannot bound memory on a single-document file, which is
   what an OpenAPI specification is. Reopen only with a multi-document workload and a reason to want one.
 - ✅ **Settled 2026-08-27: the layering that makes the bound possible.** The progressively revealed AST in
-  [stream 1](../1-library-api.md) gives each layer its own memory horizon and makes the full `ast.File` build a
+  [stream 1](1-library-api.md) gives each layer its own memory horizon and makes the full `ast.File` build a
   *client*. A caller that wants a whole document still pays for a whole document; a caller that walks and
   forgets pays a bounded window. **This stream's work is the churn inside that window; the API is what
   delivers the bound.**
@@ -1943,7 +1943,7 @@ blocking; it is what a scanner nobody is racing deserves before it settles.
   The tree retains every token and weighs 12–28× the source, so a caller that keeps the whole `*ast.File`
   pays that whatever the pipeline does. Streaming bounds memory only for a caller that **releases as it
   goes** — per document, or a scan that never builds a tree. That is exactly what
-  [stream 5](../5-adoption.md)'s `codescan` wants and what [stream 1](../1-library-api.md)'s streaming API has to
+  [stream 5](../5-adoption.md)'s `codescan` wants and what [stream 1](1-library-api.md)'s streaming API has to
   express. **The pipeline work buys churn and GC pressure; the API buys the bound.** Worth writing into the
   objective rather than leaving the two conflated.
 

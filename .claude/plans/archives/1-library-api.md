@@ -1,9 +1,14 @@
 > [!NOTE]
-> Last revision: 2026-11-24 (sweep against master `6046ef22`): the progressive AST shipped as `parser.Walk` with `Enter`/`Leave`,
+> Last revision: 2026-12-06, archived by Fred: he reviewed `ast` and its API (338 `func`/`type` lines in
+> `go doc -all ./ast`) and ruled it large but not compressible much further. Every other open item is closed or tracked
+> elsewhere: the `ast.Visitor` comment fixed in `1fb6e512`, `FromJSON` reads on core's lexer (stream 22 item 12, stream 23),
+> `io.Reader` in stream 19, #659 in stream 22. Two parked ideas moved to stream 22 section 3: building a document in code,
+> and a chunked block-scalar token.
+> Previous: 2026-11-24 (sweep against master `6046ef22`): the progressive AST shipped as `parser.Walk` with `Enter`/`Leave`,
 > `printer` is gone for `transform`, `Marshal` takes `any`, `TagNode.Resolve` and `WithParserOptions` landed, and verbatim
 > rendering exists. Fred closed the comment model and the `codec` survey the same day. #659 re-measured: `FilterFile` on a
 > `WithComments` parse keeps the comment, `ReadNode` drops it. Still open: the `ast` survey, `ast.Visitor`'s false `Visit(nil)`
-> comment; the scanner's `io.Reader` entry moves to [stream 19](19-reader-input.md).
+> comment; the scanner's `io.Reader` entry moves to [stream 19](../19-reader-input.md).
 > Previous: 2026-11-21 (`FromJSON` on the walk and a streaming renderer: item 5 done on `feat/json-syntax`, eight commits).
 > Before: 2026-09-07 (the parser owns the anchors and every alias carries its target; the progressive
 > AST is still the open design, with `printer` and the colorizer to be rewritten)
@@ -19,7 +24,7 @@ Three levels of use, and the library has to serve all three without one dictatin
    full control rather than through a `Marshal` facade.
 3. **Streaming** — a parser API that reads a stream and produces the AST as it comes, with some buffering.
    That is what makes on-the-fly node transforms and cheap scans for key locations possible. The API shape
-   is this stream's problem; the memory behaviour behind it is [stream 3](archives/3-performance.md).
+   is this stream's problem; the memory behaviour behind it is [stream 3](3-performance.md).
 
 The test for the surface is Fred's: run `pkgsite .` and read what it renders. Too large, confusing or full
 of tricks means it needs splitting. A cycle that blocks a split is the symptom rather than the obstacle —
@@ -29,25 +34,25 @@ it points at a feature wired to the wrong place.
 
 1. ✅ **Take the packages apart** — one-way imports, no cycles
 2. ✅ **Thin the root** — 133 exported entries to 4
-3. ⏳ 🔍 **`ast`** — 304 rendered entries, and the only package never surveyed (still open 2026-11-24: 328 `func`/`type`
-   lines in `go doc -all ./ast`, and no plan records a survey)
-4. ✅ **What the AST has to expose for a verbatim reconstruction** — see [stream 5](5-adoption.md) (2026-11-24 sweep:
+3. ✅ **`ast`** — 304 rendered entries, and the only package never surveyed (Fred, 2026-12-06: reviewed the package and its
+   API, 338 entries; large, but it cannot be compressed much, and the modernization already landed is enough)
+4. ✅ **What the AST has to expose for a verbatim reconstruction** — see [stream 5](../5-adoption.md) (2026-11-24 sweep:
    `ast.Renderer.Verbatim` and `VerbatimFile` exist, provisional notice dropped in `2552dad7`)
-   - 🔍 **And whether it is a workable API for building a document programmatically.** Upstream seemed to
+   - ⏸️ (parked, moved to [stream 22](../22-open-issues.md) section 3, ast, 2026-12-06) **And whether it is a workable API for building a document programmatically.** Upstream seemed to
      intend one; Fred's reading, 2026-09-06, is that it was never practical. Deprioritized, and named here
      so the redesign does not close the door by accident. Still open 2026-11-24, still deprioritized.
 5. ✅ **The progressively revealed AST** — four layers, each with its own memory horizon; the `ast.File`
    build becomes a client of the API (2026-11-24 sweep: shipped as `parser.Parser.Walk(src, Visitor)`, marked
    experimental in its godoc; see action 2)
 6. ✅ **The AST comment model** — (Fred, 2026-11-24: the model inherited from goccy was fixed and works; closed, the parked redesign
-   is not needed); see [`reference/comment-model.md`](reference/comment-model.md)
+   is not needed); see [`reference/comment-model.md`](../reference/comment-model.md)
 7. ✅ **`token` and `printer`** — whether either has a surface worth cutting (2026-11-24 sweep: `a93748fc refact: remove
    the printer package, keep its error excerpt internal`; `token` keeps one constructor per token type, `MakeAlias[T]`
    with no pointer twin, and `0fa8431c` added its README)
 
 ## Actions
 
-1. 🔍 **Survey `ast`.** Still open 2026-11-24: now 328 entries, no survey recorded.
+1. ✅ **Survey `ast`.** Closed 2026-12-06 by Fred's own review of the package and its API. Was still open 2026-11-24: now 328 entries, no survey recorded.
    304 `func`/`type` entries in `go doc -all`, roughly one node type per shape with a
    full method set each, and four times the size of anything else in the repository. Before proposing cuts,
    find out what is a node, what is a visitor, what is rendering, and what is none of those. This is the
@@ -75,7 +80,7 @@ it points at a feature wired to the wrong place.
    Two callers, and they are why the split is worth having:
    - the **accumulator** builds the `ast.File` we have today, at today's cost;
    - **`core/json/lexers/yaml-lexer`** walks the short-memory stream, simplifies each token and re-emits it.
-     It never wants a tree. See [stream 5](5-adoption.md).
+     It never wants a tree. See [stream 5](../5-adoption.md).
 
    **What "bounded" means here** (Fred, 2026-08-27): not an absolute figure — not "all of this in 64 KB" —
    but a **bound the document sets, below the document's own size**. The working set should be the size of
@@ -96,7 +101,7 @@ it points at a feature wired to the wrong place.
    carrying 540,000 bytes**; the same text as sequence entries scans to 40,000 tokens of at most 26 bytes
    each. So the scanner's horizon is the **largest single scalar**, which a block scalar can make
    document-sized — and OpenAPI documents do carry long descriptions and embedded examples that way.
-   - 🔍 The way out, if it turns out to matter, is a chunked block-scalar token, which changes the token
+   - ⏸️ (parked, moved to [stream 22](../22-open-issues.md) section 3, scanner, 2026-12-06) The way out, if it turns out to matter, is a chunked block-scalar token, which changes the token
      model. Not proposed; recorded so the bound is not claimed to be 4 KB when it is not. Still not proposed 2026-11-24.
 
    The 1024 is not folklore. It is in the machine-readable grammar we compile, on both implicit-key
@@ -117,7 +122,7 @@ it points at a feature wired to the wrong place.
    mine.) **Built 2026-09-07** — `parser/anchors.go`, `ast.AliasNode.Target`, `ast.DocumentNode.Anchors`,
    `parser.WithAnchors`. The design below held with one correction: a recursive alias resolves rather than
    erroring, since YAML's representation is a graph and only a consumer that has to write a tree refuses
-   the cycle. See achievement 1 of [stream 2](2-correctness.md).
+   the cycle. See achievement 1 of [stream 2](../2-correctness.md).
 
    The decoder memoized anchors and checked aliases, and **every consumer had to repeat that dance**.
    It moved into the parser:
@@ -130,7 +135,7 @@ it points at a feature wired to the wrong place.
    - The parser **does not expand** an alias. It checks the anchor exists. The table lives for **one
      document** and is dropped at each boundary, along with the subtrees it pins — settled 2026-08-27 by
      refusing cross-document aliasing, which is what keeps this among the short-memory layers rather than
-     making it a long-memory exception. See [stream 2](2-correctness.md).
+     making it a long-memory exception. See [stream 2](../2-correctness.md).
    - ⛔ **Not a goal: making life easy for a caller that wants to inject anchors.** The current AST leaves
      that door open because anchors and aliases are treated as an external concern. We are not widening it.
      A caller walking the tree can still mutate an anchor, and that is not something we can prevent.
@@ -140,7 +145,7 @@ it points at a feature wired to the wrong place.
      still hold no anchor between them, which is why the stress set had to be benchmarked instead.
    - ✅ **Both rules already hold in the decoder** as of 2026-08-27 — anchors scoped to their document, and
      an alias inside its own anchor refused. So the parser taking them over is a move, not a change of
-     behaviour, and the tests are already written. See [stream 2](2-correctness.md).
+     behaviour, and the tests are already written. See [stream 2](../2-correctness.md).
 
    ### The shape, and the constraint that picks it (2026-08-27)
 
@@ -232,7 +237,8 @@ it points at a feature wired to the wrong place.
    pointers, **the node a caller keeps fills in place**, so holding the pointer and reading it after the
    walk works — but during the walk it is a moving target.
 
-   ❌ **The close signal is documented and missing.** Still open 2026-11-24, for `ast.Walk` only: its own doc no
+   ✅ **The close signal is documented and missing.** Fixed by `1fb6e512 doc(ast): correct the Visitor comment`: it now says
+   Walk makes no call after a node's children. Was still open 2026-11-24, for `ast.Walk` only: its own doc no
    longer promises the call, but the `ast.Visitor` comment at `ast/walk.go:10` still says "followed by a call of
    w.Visit(nil)" and `Walk` never makes it. `parser.Visitor.Leave` gives the walk its close hook instead.
    `ast.Walk`'s comment says, twice, *"followed by a call
@@ -247,7 +253,7 @@ it points at a feature wired to the wrong place.
 
    ✅ **The refactor has a safety net, and it is not the one this said.** `TestLabParserMatchesProduction`
    compared trees node by node over 18,555 cases against `internal/refparser`; both are deleted as of
-   2026-09-07 (see [6-parser-promotion.md](archives/6-parser-promotion.md) item 11). What guards this refactor now
+   2026-09-07 (see [6-parser-promotion.md](6-parser-promotion.md) item 11). What guards this refactor now
    is better suited to it: `codec.TestWalkMatchesTheStream` runs the walking path and the tree path over
    the corpus and the fuzz seeds — **13,382 documents, differ=0** — so an accumulator built on the
    progressive API must produce exactly what the tree does or that goes red. It compares the two paths the
@@ -260,13 +266,13 @@ it points at a feature wired to the wrong place.
    `Parse()` is the shape the internals now have; what a *caller* streams through is undecided. It needs to
    answer: what is emitted (nodes? documents? events?), what buffering it promises, and what it does about
    anchors, merge keys and duplicate-key checks, none of which a single pass can resolve.
-   - **Two real consumers to design against**, both from [stream 5](5-adoption.md): `codescan` needs a
+   - **Two real consumers to design against**, both from [stream 5](../5-adoption.md): `codescan` needs a
      **cheap scan that locates nodes by JSON pointer** without building the tree, and `go-swagger` needs an
      **on-the-fly transformer a spec loader wraps** — rewriting nodes as they arrive rather than
      materializing the document and editing it.
 4. ✅ **A token iterator over `codec.ToJSON`.** (2026-11-24 sweep: `6e3da551 feat(codec): add ToJSONTokens for JSON
-   tokens out of a YAML walk`; follow-up in [stream 11](archives/11-json-tokens.md).) Fred, 2026-09-06. **Moved to its own stream 2026-09-08 —
-   see [stream 11](archives/11-json-tokens.md), which holds the design, the consumer analysis and the port.** `ToJSON` writes one buffer; a
+   tokens out of a YAML walk`; follow-up in [stream 11](11-json-tokens.md).) Fred, 2026-09-06. **Moved to its own stream 2026-09-08 —
+   see [stream 11](11-json-tokens.md), which holds the design, the consumer analysis and the port.** `ToJSON` writes one buffer; a
    `ToJSONTokens` handing over small JSON tokens as the walk reaches them -- the shape `encoding/json/v2`
    takes -- costs the converter nothing it does not already do, since it is already a `parser.Visitor` that
    holds only the output and the anchors named so far.
@@ -274,7 +280,7 @@ it points at a feature wired to the wrong place.
    The consumer that decides the shape is `go-openapi/core/json/lexers/yaml-lexer`, which produces JSON
    document tokens of its own type. With this it reduces to a token-type conversion and an error report,
    and stops carrying a second reading of merge keys, aliases and tag resolution. See
-   [stream 5](5-adoption.md).
+   [stream 5](../5-adoption.md).
 
 5. ✅ **`FromJSON`, rewritten on the walk and a streaming renderer.** Fred, 2026-11-21: read the JSON with the
    parser's walk and render as it goes, instead of decoding to Go values and calling `Marshal`. `FromJSON` takes
@@ -344,7 +350,7 @@ it points at a feature wired to the wrong place.
       `ErrDuplicateKey`. The root `FromJSON` keeps no options (the root calls take none); `codec.FromJSON` takes
       `ast.RenderOption`. The encoder's `MarshalJSON` path stays lenient (`fromJSON(src, false)`) for a
       `json.RawMessage` holding YAML. Peak 261 MB -> 2.8 MB (output included), allocation 579 -> 283 MB, 1.8 -> 1.3 s.
-      📝 ⚡ Allocation is still ~128 bytes per input byte, from per-event nodes and rendered pieces; not a peak cost.
+      ⛔ ⚡ (closed: `FromJSON` now reads with core's JSON lexer at about 3.5 bytes per input byte; see archives/22-open-issues-closed.md) Allocation is still ~128 bytes per input byte, from per-event nodes and rendered pieces; not a peak cost.
       Still open 2026-11-24: no later commit on `FromJSON` allocation in the log.
       Original plan text:, and the top-level
       `yaml.FromJSON`: `ToJSONTokens(src, parser.WithJSONSyntax())` into 3, each string styled by the
@@ -373,13 +379,13 @@ it points at a feature wired to the wrong place.
 
    *The 2026-09-06 entry, kept:* named as missing from the status recap
    and it does not stand alone: **it is one piece of work with the flow-grouping change**, item 0 of
-   [stream 3](archives/3-performance.md)'s AST-window list. A JSON document read as YAML is entirely flow, which is
+   [stream 3](3-performance.md)'s AST-window list. A JSON document read as YAML is entirely flow, which is
    exactly the shape the grouper puts in a single group and the token window therefore never releases --
    59.85x amplification against a block document's 1.49x. Writing `FromJSON` on today's grouper would ship
    that cliff rather than fix it.
 
-6. 📝 **Settle the scanner entry points.** `scanner.Init(string)` against the planned `[]byte` and
-   `io.Reader` pair. Blocked behind the tokenizer redesign in [stream 3](archives/3-performance.md), which will
+6. ⛔ (moved to [stream 19](../19-reader-input.md)) **Settle the scanner entry points.** `scanner.Init(string)` against the planned `[]byte` and
+   `io.Reader` pair. Blocked behind the tokenizer redesign in [stream 3](3-performance.md), which will
    change them anyway.
    - Half done, still open 2026-11-24: the scanner is `internal/scanner` since `c6c03060`, and takes `Init([]byte)` and
      `InitJSON([]byte)`. No `io.Reader` entry exists: `codec.NewDecoder` reads the whole reader before the first parse,
@@ -421,11 +427,11 @@ it points at a feature wired to the wrong place.
      `ToJSON`'s own reading through `keyText`, so there is one rule for a member name.
 
    **What it closed:** the `ToMap` panic on an unhashable key, the `k: v: v` encode, the `MapSlice` half of
-   [stream 2](2-correctness.md) defect 91, row 53 (`!!omap` carried and ignored), and a fifth place a merge
+   [stream 2](../2-correctness.md) defect 91, row 53 (`!!omap` carried and ignored), and a fifth place a merge
    was resolved -- `decodeMapSlice` refused every merge that overrode a key, defect 40's fault on the one path
    it had not been fixed on.
 
-   **Still open beside it:** [stream 2](2-correctness.md) row 3, the container rule. The walk names every key
+   **Still open beside it:** [stream 2](../2-correctness.md) row 3, the container rule. The walk names every key
    with `mapKeyString`, so `!!omap [{1: a}]` reads `uint64(1)` on the tree and `"1"` on the walk;
    `orderedMapOfWalked`'s doc records that as row 3's and not the tag's.
 
@@ -455,7 +461,7 @@ it points at a feature wired to the wrong place.
   level says that. Reopen only with a reason the measurement does not cover.
 - ✅ **The AST comment model is parked.** Closed by Fred 2026-11-24: the inherited model was fixed and works, so the redesign below
   is not needed. Recorded in full in
-  [`reference/comment-model.md`](reference/comment-model.md), including the measurement that killed its
+  [`reference/comment-model.md`](../reference/comment-model.md), including the measurement that killed its
   step 2.2: `ValueToNode(map[string]any{...})` gives a node whose `GetPath()` is `""`, because the encoder
   builds its tree rather than parsing one, so `CommentMap` keys cannot be matched against node paths.
   `BaseNode` is 24 bytes and embedded in every node, so a three-slot comment model takes it to 40.
@@ -471,18 +477,18 @@ it points at a feature wired to the wrong place.
   decision the decoder rework opens with. **Fred, 2026-09-06: reflecting on it** -- it is bound up with the
   `Decode` / `Unmarshal` split, which is where an option belongs in the first place.
 - ✅ **`printer` and the colorizer are to be rewritten from the ground up.** (2026-11-24 sweep: `a93748fc` removed
-  `printer`; `transform.Walk` and `transform/colorize` replace it, see [stream 12](12-ast-transform.md).)
+  `printer`; `transform.Walk` and `transform/colorize` replace it, see [stream 12](../12-ast-transform.md).)
   Fred, 2026-09-06. They join the
   rendering arc -- controlling output style, formatting consistently, colorizing -- which is the same design
   question as the encoder, since an encoder is an AST renderer driven by reflection. Design the two
-  together or the library ships two output paths. See [stream 5](5-adoption.md).
+  together or the library ships two output paths. See [stream 5](../5-adoption.md).
 - ✅ **Reading a tag is `codec`-private, and two of the three pieces belong on `ast`.** (2026-11-24 sweep: `b35587c7
   feat(ast): report what a tag made of the node it stands on` added `ast.TagNode.Resolve`, whose `Resolution` carries
   the reserved `Tag`, the scalar `Text` and `Empty`; `taggedText` and `isScalarNode` no longer exist in `codec`.)
   ✅ **Direction agreed,
   Fred 2026-09-06: `ast` should carry more helpers of this sort.** Which ones is open — moving tag
   processing out of the decoder is the one candidate identified so far, and the rest will come from the
-  clients as they are written. Parked on 2026-09-05 for the AST redesign — item 6 of [stream 3](archives/3-performance.md), the pointer-free node and tree view — since
+  clients as they are written. Parked on 2026-09-05 for the AST redesign — item 6 of [stream 3](3-performance.md), the pointer-free node and tree view — since
   both candidates add exported methods to types that redesign moves.
 
   Tag resolution landed split three ways and only the first two are reusable: `token.ReservedTagOf(uri)` maps
@@ -530,7 +536,7 @@ it points at a feature wired to the wrong place.
   `$.b`: `parser.ParseBytes(src, parser.WithComments())` then `Path.FilterFile` returns `"#l: 1\nd: 1"`, so the comment is kept.
   `Path.ReadNode`, the route the issue reports, still returns `"d: 1"`: it walks without comments and takes no option to keep them,
   and its godoc does not say so. Half fixed. Either document that `ReadNode` drops comments and point to `FilterFile`, or let the
-  walk keep them. Listed in [stream 22](22-open-issues.md).
+  walk keep them. Listed in [stream 22](../22-open-issues.md).
   (Earlier: untouched; the `expressions` round of 2026-11-23, `7058c856` and `7bd82bc3`, did not touch comments.)
 
 ## Achievements
@@ -580,5 +586,5 @@ it points at a feature wired to the wrong place.
 
 ## Reference
 
-- [`reference/comment-model.md`](reference/comment-model.md) — the parked comment-model design.
-- [`archives/api-surface.md`](archives/api-surface.md) — the plan this stream grew out of.
+- [`reference/comment-model.md`](../reference/comment-model.md) — the parked comment-model design.
+- [`archives/api-surface.md`](api-surface.md) — the plan this stream grew out of.

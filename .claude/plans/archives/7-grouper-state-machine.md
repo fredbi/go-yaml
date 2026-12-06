@@ -206,7 +206,7 @@ JSON-shaped document amplifies 59.85x against a block document's 1.49x. The mach
 its own, but it is what makes the fix expressible: **a collection written as a value cannot be a key, and a
 machine that knows which it is reading can release at the ':'**. That work is item 0 of
 [stream 3](3-performance.md)'s AST-window list, and it goes with `FromJSON`
-([stream 1](../1-library-api.md), action 5).
+([stream 1](1-library-api.md), action 5).
 
 What was settled before the build:
 

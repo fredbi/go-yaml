@@ -2,7 +2,7 @@
 > **Reference, not a plan.** Where the streaming investigation of 2026-08-27 got to, and the measurements
 > behind it. Written as a handover: readable cold, after a break.
 >
-> The live plans are [3-performance.md](../archives/3-performance.md) and [1-library-api.md](../1-library-api.md).
+> The plans were [3-performance.md](../archives/3-performance.md) and [1-library-api.md](../archives/1-library-api.md), both archived.
 
 # The streaming puzzle — where it stands
 
@@ -74,7 +74,7 @@ Recorded so nobody re-derives them.
 
 ## The design as it stands
 
-Settled with Fred on 2026-08-27 — the detail is in [1-library-api.md](../1-library-api.md).
+Settled with Fred on 2026-08-27 — the detail is in [1-library-api.md](../archives/1-library-api.md).
 
 - Four layers, each with its own memory horizon, and **the full `ast.File` build becomes a client** of the
   API rather than the parser itself.

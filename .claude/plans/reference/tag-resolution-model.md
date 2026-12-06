@@ -132,7 +132,9 @@ written with, as a string; "null" means the value is dropped and nothing stands 
 | B2 | `!fred`, `!<foreign>` — local or foreign | **accept**, resolve by kind | same | §6.9.1: the application's tag. 13 suite cases depend on it |
 | B3 | `!!pairs`, `!!value`, `!!yaml` — named by 1.1, not implemented | refuse | text | already documented as unsupported in the root package doc |
 | ~~A1~~ | `!<>`, `!<%>`, `!!<x>` | refused at the **parse**, both policies | — | not YAML 1.2. A grammar violation, not a representation question |
-| E1 | empty node under a tag | the tag's default value | same | `parser/node.go` already builds it; the bug is that nobody reads it |
+| E1 | empty node under `!!int`, `!!float`, `!!bool`, `!!timestamp` | refuse | text (`""`) | superseded 2026-12-03 (defect 231): §7.2 makes it a scalar with no characters, so it is C2, C3, C1 or C6 with empty text. Was "the tag's default value" |
+| E2 | empty node under `!!str`, `!!binary`, `!!null`, `!`, a local tag | `""`, no bytes, null, `""`, `""` | same | the consensus of libfyaml, yaml.v3 and HsYAML |
+| E3 | empty node under `!!map`, `!!seq`, `!!set`, `!!omap` | null | same | Fred 2026-12-03: kept. §7.2 reads it as a kind mismatch, but no parser rejects it; libfyaml gives null too |
 
 Three rows are behaviour changes under **both** policies: B1, B3 and A1 are accepted today.
 

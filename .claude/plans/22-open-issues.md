@@ -1,4 +1,15 @@
 > [!NOTE]
+> 2026-12-06: two parked items moved in from stream 1, archived the same day: building a document in code (3, ast)
+> and a chunked block-scalar token (3, scanner).
+> 2026-12-06: sweep against master `c41a7d8d`. Nothing new to archive: the two 2026-12-03 items below (the codec parser
+> pool, `c490be65`; the empty tagged node, defect 231, `1453e815`) were already in the archive. Every open item re-checked
+> and still open: `File.String` still calls `defaultRenderer.File`, `-0x1F` is still pinned at `token/schema_test.go:99`,
+> `ReadNode` still parses with `parser.WithNodePaths()` (`internal/yamlpath/walk.go:26`), `metrics.yaml` is still hand-kept,
+> and `Marshal` step 4 is still open. Stream 2's open table is empty again (218 to 237 archived the same day).
+> 2026-12-03: item 3 (codec) added: `codec.Unmarshal`, `ToJSON` and `ToJSONTokens` take their parser from a pool,
+> reset with `ResetWithOptions`. Seen on the conformance-suites consensus driver.
+> 2026-12-03: item 3 (ast), the default of an empty tagged node, unparked: consensus and spec checked in conformance-suites;
+> the fix is to reject an empty `!!int`, `!!float`, `!!bool` and `!!timestamp`.
 > Last revision: 2026-11-28 -- closed items archived to [archives/22-open-issues-closed.md](archives/22-open-issues-closed.md),
 > with the revision notes up to 2026-11-27. This plan keeps what is open (📝 🔍 ⏳), parked (⏸️) and won't do (⛔, with the
 > reason). Item numbers are kept so references from other plans still resolve; a gap is an archived item.
@@ -35,7 +46,7 @@ to its stream or to a new one.
 
 ### 1. Red or blind
 
-Nothing open. Defects 207 to 210, the yamlcorpus tests, the vocabulary gap, `stateLedger` in CI, the renderer bound, the SPDX
+Defects 207 to 210, the yamlcorpus tests, the vocabulary gap, `stateLedger` in CI, the renderer bound, the SPDX
 header and the re-measure of every benchmark are in the archive.
 
 ### 2. Fred's calls
@@ -66,19 +77,23 @@ header and the re-measure of every benchmark are in the archive.
     document", which overstated it: corrected 2026-11-28 (`b8230dc6`, it holds the text and the path steps up to the
     match). Open: recording paths only inside the kept subtree; measure first.
 - **ast**
-  - ⏸️ 🔍 Parked by Fred 2026-11-27, for a consensus check. **The default an empty node takes under a scalar tag.** An
-    empty `!!int` or `!!float` reads `0`, and `!!bool` reads `false` (`newTagDefaultScalarValueNode`), and the renderer
-    writes that default: `k: !!int` comes back as `k: !!int 0`. Unlike an empty `!!null` (`d3e678da`), these are
-    values the source never wrote, and whether an empty `!!int` is `0`, null or an error is a question for
-    libfyaml, yaml.v3 and the reference parsers before anything changes.
   - ⏸️ Parked by Fred 2026-11-24: to investigate later whether `ReadNode` should be expected to drop comments. Upstream #659,
     half fixed: `Path.ReadNode` drops comments (`$.b` gives `"d: 1"`), while `FilterFile` on a `WithComments` parse keeps
-    them (`"#l: 1\nd: 1"`). Decide first whether dropping them is the intended contract. ([stream 1](1-library-api.md))
+    them (`"#l: 1\nd: 1"`). Decide first whether dropping them is the intended contract. ([stream 1](archives/1-library-api.md))
     ([stream 12](12-ast-transform.md))
+  - ⏸️ Parked by Fred 2026-12-06 (from [stream 1](archives/1-library-api.md), deprioritized since 2026-09-06): whether
+    `ast` is a workable API for building a document in code. Upstream seemed to intend one; Fred's reading is that it was
+    never practical. Named so that a change to the node types does not close the door by accident.
   - ⛔ `transform/walk.go` reaches into five node types. ([stream 12](12-ast-transform.md)) Closed by Fred 2026-11-27:
     `walker.labelParts` (`transform/walk.go:253`) labels the parts `parser.Walk` never hands over on their own (an
     anchor's and an alias's name, a literal's body, a tagged scalar, a directive's words) by reading them from the
     parent. Making `parser.Walk` hand them over would change what every visitor receives; `labelParts` stays as is.
+- **scanner**
+  - ⏸️ Parked by Fred 2026-12-06 (from [stream 1](archives/1-library-api.md), recorded 2026-08-27, never proposed): a
+    chunked block-scalar token. The 1024-code-point lookahead bounds key detection, not token length, and a block scalar is
+    one token: a 580 KB document written as one block scalar scans to 4 tokens, the largest 540,000 bytes. So the
+    scanner's horizon is the largest scalar, which a block scalar can make document-sized. Splitting it changes the token
+    model; reopen only if a long block scalar shows up as a memory cost.
 - **codec**
   - ⛔ No size hints for the maps and slices `codec/walkvalue.go` builds. ([stream 3](archives/3-performance.md)) Cannot
     be done (2026-11-27): `parser.Walk` hands a collection over entry by entry, so its size is unknown at Enter, where
@@ -124,7 +139,6 @@ Re-checked against master `e9e562bb` when stream 10 was archived. The ledger ite
 
 ### 5. Test coverage leftovers ([stream 4](archives/4-test-suite-generator.md), [stream 15](archives/15-second-round.md))
 
-- 📝 🏁 A JSON-renderability property; `TestToJSONMatchesTheValueConverter` covers stored documents only.
 - 📝 🛠️ The conformance harness writes `hack/doc-site/hugo/metrics.yaml`, which is hand-maintained today.
   ([stream 5](5-adoption.md), was [stream 4](archives/4-test-suite-generator.md)'s)
 - 📝 ⚡ The `BenchmarkWorkloads` before/after for key identity was never recorded. ([stream 13](archives/13-key-identity.md) step 8)

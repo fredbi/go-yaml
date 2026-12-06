@@ -289,7 +289,7 @@ Probes in the scratchpad (`jsonv2probe`, `jsonv2probe2`).
 - ⛔ **Importing `jsonname` from `codec`.** Ruling 11. The library keeps its single test-only `require`, and the
   dependency would point down the stack from jsonpointer into a YAML parser.
 - ⛔ **One option name for both directions.** `DecodeOption` and `EncodeOption` are `func` types in one package.
-  Making them interfaces would fix it and re-shape all twenty-five constructors — [stream 1](../1-library-api.md)
+  Making them interfaces would fix it and re-shape all twenty-five constructors — [stream 1](1-library-api.md)
   work, not this stream's.
 
 ## Achievements

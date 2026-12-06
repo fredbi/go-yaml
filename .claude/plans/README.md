@@ -1,4 +1,8 @@
 > [!NOTE]
+> 2026-12-05: stream 25 drafted after v0.0.2: rendering options, KYAML first. Four calls for Fred.
+> 2026-12-06: stream 25 archived by Fred, complete.
+> 2026-12-06: stream 1 archived by Fred after his review of the `ast` API; its leftovers are fixed or live in streams 19 and 22.
+> 2026-12-04: stream 20 archived by Fred, complete; the playground is live on the doc site.
 > 2026-11-27: stream 18 closed and archived by Fred: 1 TiB cap merged, code scanning at zero; one known gap (no scan past 2^31).
 > 2026-11-26: stream 24 archived by Fred, all done.
 > 2026-11-26: stream 4 archived by Fred; its open work moved to conformance-suites stream 2 and stream 22 section 5.
@@ -23,23 +27,23 @@
 > collected and ranked in [stream 22](22-open-issues.md).
 
 > 📌 **Next, in Fred's order:** [19](19-reader-input.md)
-> `io.Reader` input, [20](20-playground.md) a browser playground, [21](archives/21-yaml-background-docs.md) YAML background and a bestiary.
+> `io.Reader` input, [20](archives/20-playground.md) a browser playground, [21](archives/21-yaml-background-docs.md) YAML background and a bestiary.
 > Each opens on one call for Fred.
 
 # go-yaml -- the plans
 
-Twenty-five streams (0 to 24), fifteen of them (0, 3, 4, 6, 7, 10, 11, 13, 14, 15, 16, 17, 18, 21 and 24) archived. Each has one plan document, and each of those carries its own progress and its own list of what is known but
+Twenty-six streams (0 to 25), twenty of them (0, 1, 3, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 20, 21, 24 and 25) archived. Each has one plan document, and each of those carries its own progress and its own list of what is known but
 not addressed. Durable how-it-works material and measurement records live in [`reference/`](reference/), superseded plans in
 [`archives/`](archives/).
 
 | stream | document | where it stands (2026-11-24) |
 |---|---|---|
 | 0. Fork posture | [`archives/0-fork-posture.md`](archives/0-fork-posture.md) | 📦 archived 2026-11-24 by Fred -- hard fork, upstream issues no longer tracked |
-| 1. A low-level YAML library | [`1-library-api.md`](1-library-api.md) | ⏳ Fred 2026-11-24 closed the comment model and the `codec` survey. #659 re-measured: half fixed, `ReadNode` drops comments. Open: the `ast` survey (328 entries), the `ast.Visitor` comment promising `Visit(nil)`, `FromJSON` at ~128 bytes per input byte, building a document programmatically. `io.Reader` moves to stream 19 |
-| 2. 100% correctness | [`2-correctness.md`](2-correctness.md) | ✅ swept 2026-11-25: table and open list empty, figures re-measured (393/393 parser, 371/371 decoder, `ToJSON` 272 agree + 2 settled on purpose); the old status and filing narrative archived; the parked repeat-unwinding question lives in stream 22 (2.6). 218 (float to integer) and 219 (marker on a block scalar's first line) filed and fixed 2026-11-27. Next id 220 |
+| 1. A low-level YAML library | [`archives/1-library-api.md`](archives/1-library-api.md) | 📦 archived 2026-12-06 by Fred after his review of `ast` (338 entries, large but not compressible much). Visitor comment fixed (`1fb6e512`); `FromJSON` allocation superseded by core's lexer; `io.Reader` is stream 19, #659 stream 22. Parked in stream 22: building a document in code, a chunked block-scalar token |
+| 2. 100% correctness | [`2-correctness.md`](2-correctness.md) | ✅ swept 2026-11-25: table and open list empty, figures re-measured (393/393 parser, 371/371 decoder, `ToJSON` 272 agree + 2 settled on purpose); the old status and filing narrative archived; the parked repeat-unwinding question lives in stream 22 (2.6). 218 to 237 filed and fixed 2026-11-27 to 2026-12-05, swept to the archive 2026-12-06: table empty again. Next id 238 |
 | 3. Performance, memory, streaming | [`archives/3-performance.md`](archives/3-performance.md) | 📦 archived 2026-11-24 by Fred. Small open items in stream 22; a full benchmark re-measure against `b4b7bd2d` is stream 22 action 1.7 |
 | 4. Test suite generator & oracle | [`archives/4-test-suite-generator.md`](archives/4-test-suite-generator.md) | 📦 archived 2026-11-26 by Fred. Its artifact, generator and grammar items moved to conformance-suites `.claude/plans/2-yaml-suite-move.md`; its harness items (fuzz targets, visitor and JSON properties, `fuzzseeds`, `metrics.yaml`) are stream 22 section 5 |
-| 5. Ecosystem adoption | [`5-adoption.md`](5-adoption.md) | ⏳ the doc site is on master, every page written, 16 recipes. **No consumer has switched**: core's yaml-lexer port waits on `feat/yaml-lexer-go-yaml`, swag, codescan and runtime use yaml/v3. No release. Fred's calls open: `json` tags ignored by default, plain `<<` from `Marshal`, `Strict()` an alias |
+| 5. Ecosystem adoption | [`5-adoption.md`](5-adoption.md) | ⏳ 2026-12-06: core's `yaml-lexer` (core v0.0.5) and codescan (v0.36.8) require go-yaml `v0.0.3`. Next: `swag/yamlutils`, then perhaps go-swagger (and its `x-order` rewriting). runtime is still on yaml/v3. Doc site on master, 16 recipes. Fred's calls open: `json` tags ignored by default, plain `<<` from `Marshal`, `Strict()` an alias |
 | 6. Promoting the lab parser | [`archives/6-parser-promotion.md`](archives/6-parser-promotion.md) | 📦 archived 2026-11-24 by Fred, complete |
 | 7. Grouper as a state machine | [`archives/7-grouper-state-machine.md`](archives/7-grouper-state-machine.md) | 📦 archived 2026-11-24 by Fred, complete |
 | 8. Parser diagnostics | [`archives/8-parser-diagnostics.md`](archives/8-parser-diagnostics.md) | 📦 archived 2026-11-26 by Fred, complete: 70 templates, 9 unreached (ceiling 9, five left unreached by Fred's call), every message reworded and reviewed ([wording appendix](archives/8-parser-diagnostics-wording.md)), nine defects fixed on the way, conformance-suites v0.0.4 (`fd6a49c2`) |
@@ -54,11 +58,12 @@ not addressed. Durable how-it-works material and measurement records live in [`r
 | 17. The typed walk becomes the decoder | [`archives/17-typed-decoder.md`](archives/17-typed-decoder.md) | 📦 archived 2026-11-24 by Fred, complete; leftovers in stream 22 |
 | 18. The 2 GiB cap and CodeQL conversions | [`archives/18-offset-width.md`](archives/18-offset-width.md) | 📦 archived 2026-11-27 by Fred: 1 TiB cap (packed 40/24 bits, 56 B a token), no time cost (PGO-checked), +1.2% B/op on parse, accepted. Code scanning at zero; one alert pair was a real bug, fixed as stream 2 defect 218. Known gap: no scan past 2^31 |
 | 19. Reading from an `io.Reader` | [`19-reader-input.md`](19-reader-input.md) | 📝 drafted. Call: bounded memory on one large document, or one document at a time from a long stream (cheaper, first) |
-| 20. A playground on the doc site | [`20-playground.md`](20-playground.md) | 📝 drafted. Opens on a yaegi spike: generic functions, range-over-func and Go 1.26 are open yaegi issues. Fallback: a compiled WASM module with YAML and options as input |
+| 20. A playground on the doc site | [`archives/20-playground.md`](archives/20-playground.md) | 📦 archived 2026-12-04 by Fred, complete: ixgo in WASM, Go editing with go-yaml and 23 standard packages; Tokens, AST, JSON and Colorized tabs; 16 recipes and 88 tutorial sections in the menu; "Try it" links on 21 pages; light/dark from the site. Live on Pages |
 | 21. YAML background and a bestiary | [`archives/21-yaml-background-docs.md`](archives/21-yaml-background-docs.md) | 📦 archived 2026-11-26 by Fred, complete: tutorial (5 pages), bestiary (42 entries), posture page, yaml-versions on tested Examples. Its "try it" links moved to stream 20 |
-| 22. Follow-up of open issues | [`22-open-issues.md`](22-open-issues.md) | 📝 opened 2026-11-24; trimmed 2026-11-28 to what is open, parked (⏸️) or won't do (⛔): Fred's calls, small items, quality and test leftovers, the `Marshal` design's last step. Closed items in [`archives/22-open-issues-closed.md`](archives/22-open-issues-closed.md) |
+| 22. Follow-up of open issues | [`22-open-issues.md`](22-open-issues.md) | 📝 opened 2026-11-24; trimmed 2026-11-28 to what is open, parked (⏸️) or won't do (⛔): Fred's calls, small items, quality and test leftovers, the `Marshal` design's last step. Closed items in [`archives/22-open-issues-closed.md`](archives/22-open-issues-closed.md). Re-checked 2026-12-06: nothing new to archive |
 | 23. A json module, with an internal pivot | [`23-json-module.md`](23-json-module.md) | ⛔ parked 2026-11-25 -- option B: move the JSON features to `go-yaml/json` so the root module drops core/json; Fred chose option A first |
 | 24. The ledgers | [`archives/24-ledgers.md`](archives/24-ledgers.md) | 📦 archived 2026-11-26 by Fred (master `695efbfb`): 11 ledgers on `Compare` or `CompareNames`, all under `internal/ledgers` but `walkStreamHoldOuts`; only the defect count fails a ledger; 2,192 corpus seeds unskipped in two `codec` tests. The `yamlgen` registers stay as they are |
+| 25. Rendering options, KYAML first | [`archives/25-rendering-options.md`](archives/25-rendering-options.md) | 📦 archived 2026-12-06 by Fred, complete: KYAML, `ExpandAliases`/`FoldMerges`/`SortKeys`, `transform.Normalize`, `LayoutBlock`, docs; last fix `46d2f6b2` (a number key past Go range quoted under KYAML) |
 
 ## How these documents are meant to work
 

@@ -1,5 +1,10 @@
 > [!NOTE]
-> Last revision: 2026-11-24 (sweep against master `6046ef22`): the doc site is on master with all six phases done, verbatim
+> Last revision: 2026-12-06: two consumers switched, on go-yaml `v0.0.3`. core's `json/lexers/yaml-lexer` (core
+> `v0.0.5`) and codescan (`v0.36.8`, its root module and both `cmd/genspec` modules) require
+> `github.com/go-openapi/go-yaml v0.0.3`. Fred names the next candidates: `swag/yamlutils`, then perhaps go-swagger.
+> runtime is not on his list. Not switched (checked 2026-12-06 on each default branch): swag's `yamlutils`, runtime and
+> go-swagger all require `go.yaml.in/yaml/v3 v3.0.6`, and go-swagger also requires `gopkg.in/yaml.v2 v2.4.0`.
+> Previous: 2026-11-24 (sweep against master `6046ef22`): the doc site is on master with all six phases done, verbatim
 > rendering exists, `printer` is gone, and most of the 2026-09-08 page findings are fixed. No consumer has switched: core's
 > yaml-lexer port sits unmerged on `feat/yaml-lexer-go-yaml`, swag, runtime and codescan still use `go.yaml.in/yaml/v3`,
 > and there is no release.
@@ -23,21 +28,27 @@ conflict — the narrow case is what we ship against, the broad one is what we a
 
 ## Trajectory
 
-1. ⏳ **`core/json/lexers/yaml-lexer`** — the driving consumer; switch it off `goccy/go-yaml`. Opened as [stream 11](archives/11-json-tokens.md), 2026-09-08
-   - Still open 2026-11-24: core's `master` `json/lexers/yaml-lexer/go.mod` requires `github.com/goccy/go-yaml v1.19.2`. The
-     port on `feat/yaml-lexer-go-yaml` (last commit 2026-09-08) calls `codec.ToJSONTokens` through a local `replace`,
-     so it waits on a release (item 6).
-2. 📝 **`swag/yamlutils`** — move off `go.yaml.in/yaml/v3`, and probably retire it (still open 2026-11-24: its `go.mod`
-   requires `go.yaml.in/yaml/v3 v3.0.5`)
-3. 📝 **`go-swagger`'s `x-order` rewriting** — replace it with an on-the-fly transformer (still open 2026-11-24 on
-   go-swagger's side; the library side exists: `transform.Walk`, shown by the recipe `examples/documents/x-order.md`)
-4. 📝 **`runtime/yamlpc`** — optional YAML runtime serializers (still open 2026-11-24: no `go.mod` in runtime names go-yaml)
-5. 🔍 **`core/json.Document` for YAML** — full support, including `VerbatimDocument` (a prospect,
+1. ✅ **`core/json/lexers/yaml-lexer`** — the driving consumer; switch it off `goccy/go-yaml`. Opened as [stream 11](archives/11-json-tokens.md), 2026-09-08
+   - Done (checked 2026-12-06): core `master` (`40cd85a`, release v0.0.5) `json/lexers/yaml-lexer/go.mod` requires
+     `github.com/go-openapi/go-yaml v0.0.3`; `goccy/go-yaml` is gone.
+2. ✅ **`go-openapi/codescan`** — not in the original four (checked 2026-12-06). codescan `master` (`09d7c92`, release
+   v0.36.8) requires `github.com/go-openapi/go-yaml v0.0.3` in its root `go.mod`, `cmd/genspec` and `cmd/genspec-tui`.
+3. 📝 **`swag/yamlutils`** — next candidate (Fred, 2026-12-06). Move it off `go.yaml.in/yaml/v3`, and probably retire it.
+   Still on `go.yaml.in/yaml/v3 v3.0.6` (2026-12-06), imported by `yamlutils/yaml.go`, `ordered_map.go`, `doc.go` and the
+   root `doc.go`. In swag, `loading/yaml.go` and `jsonutils_iface.go` use `yamlutils`, so the switch reaches them too.
+4. 🔍 **go-swagger** — a possible candidate (Fred, 2026-12-06: "perhaps"). Its `go.mod` requires `go.yaml.in/yaml/v3
+   v3.0.6` and `gopkg.in/yaml.v2 v2.4.0`. Three non-test packages import a YAML library directly:
+   `cmd/swagger/commands/generate`, `cmd/swagger/commands/initcmd` and `generator/internal/specs`.
+   - 📝 **Its `x-order` rewriting**: replace it with an on-the-fly transformer. `generator/internal/specs/analyzer.go`
+     (`PropertiesSpecOrder`) still adds `x-order` to a temporary copy of the spec. The library side exists:
+     `transform.Walk`, shown by the recipe `examples/documents/x-order.md`.
+5. 📝 **`runtime/yamlpc`** — optional YAML runtime serializers (still open 2026-12-06: runtime's `go.mod` requires
+   `go.yaml.in/yaml/v3 v3.0.6` and no runtime `go.mod` names go-yaml; Fred did not list it 2026-12-06)
+6. 🔍 **`core/json.Document` for YAML** — full support, including `VerbatimDocument` (a prospect,
    unscheduled; it constrains the token design today; unchanged 2026-11-24)
-6. 📝 **A release.** There is none, and the module has no version. Adoption cannot start in earnest until
-   there is something to depend on. Still open 2026-11-24: no tag after the fork point but the marker tag
-   `conformant`; the newest version tag is upstream's `v1.19.2`.
-7. ✅ **A documentation site.** Opened 2026-09-08 on `doc-site`. (2026-11-24 sweep: merged; 55 commits on master touch
+7. ✅ **A release.** Done: go-yaml is tagged `v0.0.3` on origin (with `v0.0.2` before it), and core and codescan depend
+   on it. Until then, the newest version tag was upstream's `v1.19.2`.
+8. ✅ **A documentation site.** Opened 2026-09-08 on `doc-site`. (2026-11-24 sweep: merged; 55 commits on master touch
    `docs/doc-site` or `docs/examples`, every outlined page has content, and `docs/examples` holds the 16 recipes.) An adopter reads a site before it reads
    godoc, and writing the pages is the cheapest API review available — see Actions.
 
@@ -119,7 +130,7 @@ is reading it. Worth reconsidering for `ast` alone once its 304 entries are surv
 
 ### The four consumers
 
-This part of the stream opens once [stream 1](1-library-api.md)'s streaming API and
+This part of the stream opens once [stream 1](archives/1-library-api.md)'s streaming API and
 [stream 3](archives/3-performance.md)'s tokenizer have settled — an adopter that has to be migrated twice is an
 adopter lost. What follows is what each consumer needs, recorded now so those two streams are designed
 against real requirements rather than guesses.
@@ -136,7 +147,7 @@ block-style YAML, `-count=5`, every row p=0.008: **sec/op -38.4%, B/op -72.0%, a
 minified `citm_catalog` takes goccy 16.0 s and this library 69 ms.
 
 **Indirect consumer:** `codescan` (genspec-tui) goes through `yaml-lexer` for a **fast scan that locates
-nodes by JSON pointer**. That is the use case [stream 1](1-library-api.md)'s streaming API has to serve —
+nodes by JSON pointer**. That is the use case [stream 1](archives/1-library-api.md)'s streaming API has to serve —
 scan cheaply, find the positions, do not build the whole tree.
 
 In the progressively revealed design, `yaml-lexer` is the caller that **walks the short-memory stream,
@@ -152,18 +163,18 @@ it has gone from 2.08x to 0.70x, so the YAML path now allocates fewer of them th
 📝 **Still on `go.yaml.in/yaml/v3` there** (still open 2026-11-24: codescan's `go.mod` requires `go.yaml.in/yaml/v3
 v3.0.5`): `scan.RenderYAML` reparses the JSON into a `map[string]any` and
 runs that encoder, and `yaml-lexer` never touches it. Fred, 2026-09-08: he wants the dependency gone and it
-waits on **our encoder being right first** — the rendering arc in [stream 1](1-library-api.md)'s open items,
+waits on **our encoder being right first** — the rendering arc in [stream 1](archives/1-library-api.md)'s open items,
 where the encoder, the printer and the colorizer are one design question.
 
 It also stops re-implementing the decoder's anchor dance: the parser will own the anchor table and refuse an
 alias whose anchor is not yet resolved, so every consumer gets that check for free. See
-[stream 1](1-library-api.md).
+[stream 1](archives/1-library-api.md).
 
 ✅ **And Fred's route to it, 2026-09-06: reuse `codec.ToJSON` rather than re-derive it.** (2026-11-24 sweep: `6e3da551
 feat(codec): add ToJSONTokens for JSON tokens out of a YAML walk`; core's port calls it.) `ToJSON` is
 already a `parser.Visitor` that writes JSON as the walk reaches each node, holding only the output and the
 anchors named so far. Handing over small JSON tokens instead of one buffer -- `ToJSONTokens`, action 4 of
-[stream 1](1-library-api.md) -- leaves `yaml-lexer` a token-type conversion and an error report. What it
+[stream 1](archives/1-library-api.md) -- leaves `yaml-lexer` a token-type conversion and an error report. What it
 stops carrying is the second reading of merge keys, aliases, tag resolution and the number spellings, which
 is where a projection layer drifts from the library it projects.
 
@@ -182,7 +193,7 @@ Uses `gopkg.in/yaml.v2` to rewrite YAML nodes and add `x-order` extensions to a 
 order survives. The approach is full of limitations: **no JSON support, and it does not follow `$ref`s.**
 
 The replacement is an **on-the-fly transformer that a spec loader wraps**, which is a direct requirement on
-[stream 1](1-library-api.md)'s streaming API: transform nodes as they arrive, without materializing and
+[stream 1](archives/1-library-api.md)'s streaming API: transform nodes as they arrive, without materializing and
 rewriting the document.
 
 ### 4. `runtime/yamlpc`
@@ -293,7 +304,7 @@ Optional YAML runtime serializers. The smallest of the four and the least demand
      replace methods are promoted and callable — the README documents `AnnotateSource` as public API —
      and the type's doc comment links to `[Path.AnnotateSource]`, which resolves to nothing on pkgsite.
      This is [[fred-judges-an-api-by-its-godoc]] with a worked case: the page had to list the method set
-     because the godoc will not. Belongs to [stream 1](1-library-api.md).
+     because the godoc will not. Belongs to [stream 1](archives/1-library-api.md).
 
 - 🔍 **Five more from writing the pages, 2026-09-08.** (2026-11-24 sweep: 3, 4 and 5 closed; 1 and 2 open.)
   Smaller than the three above, all measured:
@@ -345,7 +356,7 @@ Optional YAML runtime serializers. The smallest of the four and the least demand
   functions, `token` has one constructor per type, and `RecursiveDir`'s godoc names `ReferenceDirs`. Still open:
   `Strict()`, `expressions` named for paths, `ShareAliases` opt-in, and `getting-started/migrating.md`'s question
   about a small node type.) Each outlined page ends with **Open questions for the
-  API**, and the substantial ones move to [stream 1](1-library-api.md) as phase 4 writes the page. The ones
+  API**, and the substantial ones move to [stream 1](archives/1-library-api.md) as phase 4 writes the page. The ones
   worth naming here: `Marshal(v interface{})` rather than `any`; `Strict()` as an undocumented bundle;
   `RecursiveDir(bool)` meaning nothing without `ReferenceDirs`; the `errors` package exporting eleven
   constructors no caller calls; `token` carrying two constructors for every token type; `expressions` named

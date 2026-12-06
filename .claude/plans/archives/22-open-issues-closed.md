@@ -92,6 +92,15 @@
      golang_source) at a quarter of the bytes, and `Marshal` makes 2.5 to 4.3x v3's allocations.
 
 
+- ✅ 🏁 `internal/analysis` `TestTypedDecodePeakStaysNearTheResult` flaky without a tag (1.2x, then 2.1x against 2.0x) and
+  failing under `-tags yamlprobe`. Merged 2026-12-03 (`88ed523c`): the capped rows read `peakLiveMedian` (a run can read
+  high, since a collection counts what is allocated during its mark as live); the test decodes once before measuring the
+  value (0.57 MiB fresh, 0.49 later, 0.53 after the warm-up); it skips under `yamlprobe`, which keeps released arena
+  chunks aside. Ten runs read 1.2x to 1.3x. ⭐⭐
+
+- ✅ 😇 Two `unconvert` findings in `internal/analysis` (`bytespan_test.go:30`, `density_test.go:34`): merged 2026-12-03
+  (`6b941a6e`). Every workspace module lints clean. ⭐
+
 ### 2. Fred's calls
 
 
@@ -101,7 +110,7 @@
 
 
 - **ast**
-  - ✅ `ast.Visitor`'s comment at `ast/walk.go:10` still promises `Visit(nil)`. ([stream 1](../1-library-api.md)) Fixed in
+  - ✅ `ast.Visitor`'s comment at `ast/walk.go:10` still promises `Visit(nil)`. ([stream 1](1-library-api.md)) Fixed in
     `1fb6e512` (merged 2026-11-27) (2026-11-27): `Walk` makes no call after the children, and the comment says so.
   - ✅ `MapRange` and `ArrayRange` return pointers (`ast/mapping.go:180`, `ast/sequence.go:235`). ([stream 3](3-performance.md))
     Done 2026-11-27 (`31ebde4a`, merged 2026-11-27, Fred's design): `MapNode` is `MapRange` (`iter.Seq2`), `Entries`
@@ -138,14 +147,110 @@
     it; unparked by Fred) Parked by Fred 2026-11-24. **An empty tagged value followed by a comment line renders as "null".** `? 'n'` over
     `: !!null # c2` over `  # c3` over `? 't'` comes back with `  null` written below the `# c3`, whatever the comment line's
     indentation. The value is unchanged; found while checking 7.4, on master before it.
+  - ✅ **An empty node under `!!int`, `!!float`, `!!bool` or `!!timestamp` takes no default: reject it.** Parked by Fred
+    2026-11-27 for a consensus check; checked 2026-12-03 in conformance-suites, against the consensus image (go-yaml
+    v0.0.1) and the YAML 1.2.2 text. Unparked: the fix is go-yaml's. Filed as [defect 231](../2-correctness.md), merged to
+    master 2026-12-03 (`1453e815`). The fix also rejects a written null under the four tags (`!!int null`,
+    `!!int ~`), which `Resolve` read on the same path; under `WithLaxTags` the empty node reads `""`, as a key too.
+    - **Today.** `parser/node.go`'s `newTagDefaultScalarValueNode` writes a synthetic `0` for `!!int` and `!!float`,
+      `false` for `!!bool`, and `""` for `!!str`, `!!binary` and `!!timestamp`; `codec/decode.go`'s `taggedValue` reads `res.Empty` through
+      `tagZero` (`0`, `0.0`, `false`), and the `!!timestamp` cast gives `time.Time{}`. The renderer writes the default
+      back: `k: !!int` comes out as `k: !!int 0`.
+    - **Consensus**, 52 documents (block value, sequence entry, flow mapping, root, explicit key), six sources.
+      libfyaml, yaml.v3 and HsYAML reject an empty `!!int`, `!!float` and `!!bool` in every context; YAMLStar rejects
+      `!!int` and gives `0` and `false` for the other two; go-yaml alone gives `0`, `0` and `false` everywhere.
+      `!!timestamp`: libfyaml null, yaml.v3 error, HsYAML `""`, go-yaml `0001-01-01T00:00:00Z`, which no other
+      parser gives. Every source answers `k: !!int` exactly as `k: !!int ''`.
+    - **Spec.** §7.2: an empty node is a plain scalar with empty content (Example 7.2: `foo : !!str°` is `""`). The
+      empty-to-null rule is a row of §10.3.2's table for `?`-tagged plain scalars only; an explicit tag is never
+      resolved (§10.1.2, §10.2.2), so nothing supplies `0` or `false`. §3.3.3: content that does not satisfy the tag
+      makes the node invalid, "only a partial representation may be composed", and §3.3 requires a complete one to
+      construct a native value. `""` matches neither `!!int`'s canonical form nor any resolution regex. The spec
+      does not say "must reject"; it rules out constructing a value.
+    - **Fix.** An empty `!!int`, `!!float`, `!!bool` or `!!timestamp` returns an error, the same as `!!int ''`
+      (category C, value mismatch, in `reference/tag-resolution-model.md`), from the decoder and `ToJSON`. Drop the
+      synthetic `0` and `false` from `newTagDefaultScalarValueNode` so the renderer writes `k: !!int` as it was read. Row E1 of
+      the reference ("the tag's default value") is superseded: update it with the fix. Defect pins for each tag in a
+      block value, a flow mapping and an explicit key (`? !!int` today gives the key `"0"`).
+    - **Unchanged, already the consensus**: `!!str`, `!` and a local tag give `""`; `!!null` gives null; `!!binary`
+      gives `""` (libfyaml, yaml.v3, HsYAML agree).
+    - 🔍 **Fred's call, not part of the fix**: an empty node under `!!map`, `!!seq`, `!!set` or `!!omap`. §7.2 makes
+      the node a scalar, so the spec reads as a kind mismatch (invalid), but no parser rejects it: libfyaml and
+      go-yaml give null, yaml.v3 and HsYAML `""`, YAMLStar does not know the tags. go-yaml's null stays until then.
+    - Data: [`reference/empty-tag-consensus/`](../reference/empty-tag-consensus/): `table.md` (every answer), `docs.py`
+      (the documents), `ans-<source>.jsonl` (raw answers from `consensus drive`), `table.py`.
+  - ⛔ **Fred's call**: an empty node under `!!map`, `!!seq`, `!!set` or `!!omap`. §7.2 makes the node a scalar, so
+    the spec reads as a kind mismatch (invalid), but no parser rejects it: libfyaml and go-yaml give null, yaml.v3 and
+    HsYAML `""`, YAMLStar does not know the tags. Ruled by Fred 2026-12-03: keep the null; pinned by `codec_test.TestACollectionTagOnTheEmptyNodeIsNull` (`cf9df767`, merged to master 2026-12-03). Left over from defect 231 (merged
+    2026-12-03, archived). Data: [`reference/empty-tag-consensus/`](../reference/empty-tag-consensus/).
 - **codec**
   - ✅ The `Unmarshaler` godoc does not say whether `data` aliases the document. ([stream 3](3-performance.md))
     `beafcdb8`, merged: data is rendered from the node, a new slice per call, never the source; the
     godoc lists how it differs (layout, aliases, comments only under `CommentToMap`, the 1.1 prefix).
-  - ✅ `FromJSON` allocates about 128 bytes per input byte. ([stream 1](../1-library-api.md)) Now about 3.5: 12.5 MiB on
+  - ✅ `FromJSON` allocates about 128 bytes per input byte. ([stream 1](1-library-api.md)) Now about 3.5: 12.5 MiB on
     golang_source, after section 8.
   - ✅ Struct-tag leftovers: the `json` layer now follows `encoding/json/v2` for `,string`, `omitempty` and key case;
     tag names stay unvalidated by Fred's call; godoc fixed. Master `b29dc757`. ([stream 9](9-json-tag-mode.md))
+  - ✅ ⚡ `Unmarshal`, `ToJSON` and `ToJSONTokens` build a new `parser.Parser` on every call. Reuse one from a pool
+    (added 2026-12-03, from the conformance-suites consensus driver).
+    - **Merged** to master 2026-12-04 (`c490be65` to `8ffd5ecf`). **Done** on `perf/pool-parsers` (`c490be65`, 2026-12-03): `codec/parserpool.go`, `takeParser` and `putParser`.
+      Put back only when the call returns no error, and only for a source up to 64 KiB (`maxPooledSource`): the
+      cap is on the source, so the parser needs no retained-size accessor. `NewDecoder` streams and the tree path
+      keep `parser.New`.
+    - **Found**: the error hazard is real. With the put-back forced on error, a returned error's token read `"z49"`
+      from a later call where it read `"notanint"`, and its column moved from 10 to 11.
+      `TestAPooledParserLeavesWhatACallReturnedAlone` catches it.
+    - **Measured**, interleaved n=10: `BenchmarkSmallDocument` (`a: 1\nb: [x, y]\n`) -26% to -40% time, -48% to
+      -59% allocations, -52% to -93% bytes. `BenchmarkWorkloads` goopenapi with PGO: time not significant, bytes
+      +0.02 to +0.03%, allocations unchanged. `TestJSONTokensAllocateNothingPerValue` now measures its baseline walk
+      through the pool.
+    - **transform and yamlpath** done on the same branch (2026-12-03): the pool moved to `internal/parserpool`
+      (`cad714b5`; `Put` resets the parser, so a pooled one keeps no `WithTokens` closure of the caller's);
+      `transform.Walk` (`8ea92ace`) -31% time, -55% allocations, -85% bytes on the two-line document;
+      `Path.ReadNode` (`f7c58da5`) -38% time, -53% allocations, -95% bytes.
+    - **Found** in yamlpath: `cloneWithPaths` shared the match's path steps with the parser's slabs. With the pool,
+      an answer for `$.b` came back with `$.b.other49`, a later call's path. Copying every path with
+      `PathNode.Literal` made golang_source `$.tree` 2.2x slower, so the copy runs only when
+      `parserpool.Keeps(src)`; the large `BenchmarkReadNode` arms are flat. Pin
+      `TestAReadNodeAnswerKeepsItsPathsAfterLaterReads`.
+    - **`Decoder.ResetWithReader(r, opts...)`** (`8ffd5ecf`, Fred's design 2026-12-03: no plain `Reset()`, options
+      replaced): keeps the walk parser and the string arena's free tail, drops the parser after an error or a panic,
+      and cancels the stream's runtime cleanup. Two small documents per stream: -28% time, -39% allocations against
+      `NewDecoder`. The arena cannot be truncated: its strings are the values already returned.
+    - **Today**: `newWalkState` (`codec/walkstream.go:99`) and `JSONTokens.Tokens` (`codec/jsontoken.go:218`) call
+      `parser.New`. `toJSON` goes through `Tokens`. `Parser.Reset` and `ResetWithOptions` (`parser/api.go:109`,
+      `:118`) keep the token arena, the node arena, the reader and the path slabs, but `codec` gives a caller no way
+      to use them.
+    - **Measured** 2026-11-28 in conformance-suites, on `a: 1\nb: [x, y]\n`: `parser.ParseBytes` 15.5 µs and 36 KB, of
+      which 16 KB is the first `pathSlab`; one parser reset between streams 6.2 µs and 361 B. `codec.Unmarshal` 20 µs
+      and 34 KB, yaml.v3 8 µs and 8.5 KB. The consensus driver `goyaml-json` keeps its own parser for the verdict,
+      which took the 28,279-case corpus from 0.78 s to about 0.5 s; its `ToJSON` and `Unmarshal` calls still pay for
+      a new parser each, and the whole driver went only from 5.0 s to 4.6 s.
+    - **Fix**: a `sync.Pool` of `*parser.Parser` in `codec`. Take one, `ResetWithOptions(opts...)` with the call's
+      full option list, use it, and put it back when the call returns.
+    - **Which paths may pool**: only those that hand nothing of the parser's memory to the caller.
+      - The walk (`unmarshalWalking`) recycles its nodes after their `Leave`, and the decoded strings are copied into
+        the decoder's `codecutils.Arena`. It may pool.
+      - `ToJSON` copies every token into its output. It may pool.
+      - `ToJSONTokens`: a `JSONToken.Value` is a slice of `src` or a string of its own (`string(c.buf)` in
+        `internal/scanner/context.go:510`), never parser memory. Put the parser back after `Walk` returns, so a
+        range that breaks early returns it too.
+      - The tree path (`Decoder.parse`, `parser.ParseBytes`) must not pool: a `NodeUnmarshaler` or an `ast.Node`
+        field may keep the nodes (`heldNodeTypes`, `codec/walkstruct.go:1621`). So `Unmarshal` pools on the walk
+        only, and builds a new parser when it falls back with `errNeedsTheTree`.
+      - `NewDecoder` streams (`newWalkStream`) hold the parser for the decoder's life, through `iter.Pull`. Leave
+        them out, or add a `Decoder.Reset` later.
+    - **Care**:
+      - Never put back a parser after a panic: `goyaml-json` builds a new one after a recovered panic for the same
+        reason.
+      - A parser that read a large document keeps its arenas. Drop it instead of putting it back past a size cap,
+        which needs the parser to expose its retained size. Without a cap, one 100 MB parse keeps its arenas in the
+        pool until two GCs clear it.
+      - Measure with `BenchmarkWorkloads` and the small-document case above before and after; the gain is for many
+        small documents, and large ones should not move.
+    - **Also**: `transform/walk.go:103` and `internal/yamlpath/walk.go:23` call `parser.New` per call too: pooled,
+      see above. The other half of Fred's 2026-11-28 note, arenas that start small and grow,
+      stays a separate question.
 - **parser**
   - ✅ `parseFlowSequence` appends unsized (`parser/flow.go:557` at `a545f783`). ([stream 3](3-performance.md))
     Lab 2026-11-28 on `lab/flow-seq-sizing`: `470177e3` adds workload `citm_catalog_flow` (citm in flow style; the other
@@ -260,6 +365,13 @@ Re-checked against master `e9e562bb` when stream 10 was archived. The ledger ite
   comments found 226 (`a025c2b3`, `SequenceNode.Clone` 2^depth, which crashed the session at 11 GB). Left, in the
   `Visitor` doc: a comment after the ',' that follows a flow collection or a node with properties arrives after
   that node's Leave. ⭐⭐
+
+- ✅ 🏁 A JSON-renderability property. Merged 2026-11-28: `19df39f7` `TestToJSONWritesWhatTheDocumentMeans` compares
+  `codec.ToJSON` with `yamlgen.MeaningJSON` by value, MeaningJSON setting the ErrNotJSON boundary; it catches four ToJSON
+  mutants (float digits, binary text, bool key name, an infinity written as null). It found 227 (`c64a1de9`, a tag below
+  an empty entry refused), 228 (`77fc184d`, tagged -0.0 key), 230 (`7e3749d3`, nested merge through an alias); probing
+  228 found 229 (`86a61868`, `!!float 0x10` named by its text). 100,000 draws clean after the fixes. For conformance-suites,
+  reported to Fred: `yamlgen.NamedKeys` names a `yamlgen.Inexact` key with `%v`; the property leaves such meanings out. ⭐⭐
 
 ### 6. Plan housekeeping
 

@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **Reference, not a plan.** The parked AST comment-model design, including the measurement that killed its step 2.2.
 >
-> The live plan is [1-library-api.md](../1-library-api.md). Record new decisions there, not here.
+> The plan was [1-library-api.md](../archives/1-library-api.md), archived 2026-12-06; Fred closed the redesign 2026-11-24.
 
 > [!NOTE]
 > Last revision: 2026-08-29 (parked; step 3 landed separately -- see api-surface.md).
